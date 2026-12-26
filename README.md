@@ -14,7 +14,7 @@ computer or a phone, with nothing to install.
 I like being able to type fast, and I wanted to make a fun game out of it. That
 was the idea I brought to CGRA 359 at Victoria University of Wellington, and
 William Johnston, Nicole Lai and Josiah Natanielu joined me to build it. The
-version we handed in is kept as it was under the tag
+version we handed in is kept as it was on the branch
 [`university-version`](https://github.com/romartdanganan/dead-keys/tree/university-version).
 
 This is my later version, built on the team's game. The typing,
@@ -356,7 +356,7 @@ Brief description of work (#issue_number)
 
 ## Images or audio are missing
 
-Only the `university-version` tag needs Git LFS. After checking it out, run:
+Only the `university-version` branch needs Git LFS. After checking it out, run:
 
 ```bash
 git lfs install
