@@ -7,6 +7,8 @@ Zombies walk towards your base from every side of the screen. Type the word
 above a zombie to load ammunition, then aim with the mouse and fire to stop
 them before they break the wall.
 
+![The Dead Keys main menu, with the home base, zombie hands and a sign saying keep typing, keep fighting](images/milestone3/01_main_menu.png)
+
 ## What is in the game
 
 - **Three campaign missions:** Defend the Suburbs, Hold the Hospital and Secure
@@ -41,7 +43,7 @@ Git LFS is required for binary assets such as images and audio.
 
 ```bash
 git lfs install
-git clone https://gitlab.ecs.vuw.ac.nz/course-work/cgra359/2026/assignments/danganroma/dead-keys.git
+git clone https://github.com/romartdanganan/dead-keys.git
 cd dead-keys
 git lfs pull
 ```
@@ -370,6 +372,4 @@ Open the project using **Godot 4.7**.
 
 # Repository
 
-```text
-https://gitlab.ecs.vuw.ac.nz/course-work/cgra359/2026/assignments/danganroma/dead-keys
-```
+This is a copy of the team's repository, which was built on the university's GitLab.
