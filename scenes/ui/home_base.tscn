@@ -298,7 +298,7 @@ columns = 3
 [node name="Mission1Card" parent="MainMargin/MainLayout/HubContent/MissionArea/MissionTable/MissionGrid" unique_id=62942874 instance=ExtResource("4_nywag")]
 layout_mode = 2
 mission_image = ExtResource("8_suburb")
-mission_description = "A quiet neighborhood is under attack. Hold the line and protect the area"
+mission_description = "A quiet neighbourhood is under attack. Hold the line and protect the area"
 
 [node name="Mission2Card" parent="MainMargin/MainLayout/HubContent/MissionArea/MissionTable/MissionGrid" unique_id=853551908 instance=ExtResource("4_nywag")]
 layout_mode = 2
@@ -366,7 +366,7 @@ custom_minimum_size = Vector2(200, 0)
 layout_mode = 2
 theme_override_colors/font_color = Color(0.35, 0.26, 0.16, 1)
 theme_override_font_sizes/font_size = 19
-text = "A quiet neighborhood is under attack. Hold the line and  protect the area.
+text = "A quiet neighbourhood is under attack. Hold the line and  protect the area.
 "
 autowrap_mode = 3
 

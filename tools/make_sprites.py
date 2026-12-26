@@ -11,15 +11,16 @@ from pathlib import Path
 from PIL import Image, ImageDraw
 
 OUT = Path(sys.argv[1] if len(sys.argv) > 1 else "assets/art")
-INK = (22, 18, 24, 255)
+INK = (12, 9, 12, 255)
 CLEAR = (0, 0, 0, 0)
 
 
 def shade(c, f):
-    """Lighter above 1.0, darker below, nudged towards purple so shadows are not muddy."""
+    """Lighter above 1.0, darker below. Coloured shadows go a little warm, like the hand drawn screens."""
     r, g, b = c[:3]
     if f < 1:
-        return (int(r * f), int(g * f), min(255, int(b * f + 10 * (1 - f))), 255)
+        warm = 1.0 if max(r, g, b) - min(r, g, b) < 24 else 0.92
+        return (int(r * f), int(g * f), int(b * f * warm), 255)
     f -= 1
     return tuple(int(v + (255 - v) * f) for v in (r, g, b)) + (255,)
 
@@ -105,8 +106,9 @@ def stitches(p, x, y, n, c=INK):
 def cat(t, skin, cloth, dead=False, look="walker"):
     """Upright zombie cat facing right. t is the walk phase, 0 to 1."""
     p = Pad(48, 48)
-    s = math.sin(t * math.tau)
-    bob = abs(math.cos(t * math.tau)) * 1.6
+    s, co = math.sin(t * math.tau), math.cos(t * math.tau)
+    # lowest when both feet are down, highest as one passes the other
+    bob = abs(s) * 2
     sway = s * 1.2
     dark = shade(skin, 0.7)
     by = 32 - bob
@@ -114,26 +116,33 @@ def cat(t, skin, cloth, dead=False, look="walker"):
     p.line([(15, by + 5), (9, by + 3 + s * 2), (6, by - 3 + s * 3), (8, by - 8 + s * 2)], dark, 3)
     # legs and feet
     for sign, c in ((-1, dark), (1, skin)):
-        lx = 21 + sign * 3 + s * sign * 4
-        lift = max(0, s * sign) * 2.5
+        lx = 21 + sign + co * sign * 5
+        lift = max(0, -s * sign) * 3.5
         p.box(lx - 2, by + 5, 5, 8 - lift + bob, c)
+        if look == "walker":
+            p.box(lx - 2, by + 5, 5, 4, shade(cloth, 0.8 if sign > 0 else 0.62))
         p.box(lx - 2, 43 - lift, 7, 3, shade(c, 0.9))
     # far arm, body, near arm
-    p.box(27, by - 2 + s * 1.5, 11, 4, dark)
-    p.ball(22, by + 1, 8, 9, cloth)
+    p.box(27, by - 4 + s, 14, 4, dark)
+    p.ball(22, by, 8, 8, cloth)
     if look == "walker":
-        p.poly([(15, by + 7), (18, by + 11), (21, by + 7), (24, by + 11), (28, by + 7), (28, by + 4), (15, by + 4)], shade(cloth, 0.8))
-        p.box(21, by - 5, 2, 10, shade(cloth, 1.35))
+        p.poly([(15, by + 4), (28, by + 4), (27, by + 8), (16, by + 8)], shade(cloth, 0.8))
+        p.box(23, by - 5, 1, 9, shade(cloth, 1.35))
+        # torn shirt with ribs behind it
+        p.box(15, by - 1, 6, 6, MOUTH)
+        p.box(16, by, 4, 1, TOOTH)
+        p.box(16, by + 3, 4, 1, TOOTH)
     if look == "medic":
-        p.box(17, by - 6, 2, 14, shade(cloth, 0.86))
-        p.box(23, by - 1, 6, 2, (46, 158, 104, 255))
-        p.box(25, by - 3, 2, 6, (46, 158, 104, 255))
+        p.box(16, by, 6, 2, (46, 158, 104, 255))
+        p.box(18, by - 2, 2, 6, (46, 158, 104, 255))
     if look == "commander":
         for i in range(3):
             p.box(26, by - 4 + i * 4, 2, 2, (246, 204, 84, 255))
         p.box(16, by + 4, 13, 2, shade(cloth, 0.55))
+    # the head's shadow on the chest
+    p.box(17, by - 7, 11, 3, shade(cloth, 0.68))
     # head
-    hx, hy = 24 + sway * 0.5, 17 - bob * 1.2
+    hx, hy = 24 + sway * 0.5, 17 - bob * 0.8
     p.poly([(hx - 11, hy - 3), (hx - 11, hy - 14), (hx - 3, hy - 8)], dark)
     p.poly([(hx + 2, hy - 8), (hx + 9, hy - 14), (hx + 11, hy - 3)], skin)
     p.poly([(hx + 5, hy - 8), (hx + 8, hy - 11), (hx + 9, hy - 5)], (206, 122, 128, 255))
@@ -144,25 +153,30 @@ def cat(t, skin, cloth, dead=False, look="walker"):
     p.box(hx - 12, hy + 1, 4, 1, dark)
     p.box(hx - 12, hy + 4, 3, 1, dark)
     p.oval(hx + 6, hy + 5, 5.5, 3.6, shade(skin, 1.3))
-    p.box(hx + 7, hy + 2, 3, 2, (206, 96, 112, 255))
     gape = 2 + (1 if s > 0 else 0)
     p.box(hx + 3, hy + 6, 8, gape, MOUTH)
     p.box(hx + 4, hy + 6, 1, 2, TOOTH)
     p.box(hx + 9, hy + 6, 1, 2, TOOTH)
-    eyes(p, hx - 1, hy - 1, 9, 3.2, dead)
-    stitches(p, hx - 10, hy - 4, 2)
+    eyes(p, hx - 1, hy - 2, 9, 3.2, dead)
+    p.box(hx + 6, hy + 3, 3, 2, (206, 96, 112, 255))
+    stitches(p, hx - 10, hy - 5, 2)
+    if look == "walker":
+        # rot, in the same olive as the hands on the home screen
+        for rx, ry, rw, rh in ((-9, 4, 3, 2), (-2, 6, 2, 2), (-6, -8, 2, 2)):
+            p.box(hx + rx, hy + ry, rw, rh, shade(skin, 0.72))
     if look == "medic":
         p.box(hx - 8, hy - 12, 16, 5, (244, 248, 246, 255))
         p.box(hx - 9, hy - 8, 18, 2, (206, 220, 216, 255))
         p.box(hx - 1, hy - 12, 2, 5, (46, 158, 104, 255))
         p.box(hx - 3, hy - 10, 6, 1, (46, 158, 104, 255))
     if look == "commander":
-        p.poly([(hx - 12, hy - 8), (hx - 14, hy - 15), (hx + 13, hy - 15), (hx + 11, hy - 8)], shade(cloth, 0.85))
+        p.poly([(hx - 12, hy - 8), (hx - 14, hy - 13), (hx + 13, hy - 13), (hx + 11, hy - 8)], shade(cloth, 0.85))
         p.box(hx - 11, hy - 10, 23, 3, shade(cloth, 0.5))
-        p.box(hx - 1, hy - 14, 4, 4, (246, 204, 84, 255))
+        p.box(hx - 1, hy - 12, 4, 4, (246, 204, 84, 255))
         p.box(hx + 2, hy - 7, 13, 2, INK)
     # near arm reaches forward, the shamble
-    ay = by - 1 - s * 1.5
+    ay = by + 1 - s
+    p.box(25, ay - 1, 12, 7, INK)
     p.box(24, ay, 13, 5, shade(cloth, 1.05))
     p.box(35, ay - 1, 5, 6, shade(skin, 1.1))
     p.dot(40, ay, TOOTH)
@@ -188,13 +202,16 @@ def dog(t, skin, dead=False):
         p.box(x + k - 1, min(43, y + 12), 5, 2, shade(c, 0.8))
     p.line([(9, y - 2), (4, y - 7 + math.cos(a) * 2), (2, y - 12 + math.cos(a) * 3)], dark, 3)
     p.ball(21, y, 14, 7.5, skin)
-    # ribs show through
-    for i in range(4):
-        p.box(17 + i * 3, y - 1, 2, 5, (238, 226, 200, 255))
-        p.box(17 + i * 3, y + 4, 2, 1, MOUTH)
-    p.box(16, y - 2, 13, 1, MOUTH)
+    # rotten patches, and ribs in an open side
+    p.box(11, y - 3, 4, 3, (128, 142, 84, 255))
+    p.box(12, y - 4, 2, 1, (128, 142, 84, 255))
+    p.box(25, y - 6, 4, 2, (128, 142, 84, 255))
+    p.oval(21.5, y + 1, 7.5, 4.5, MOUTH)
+    p.oval(21.5, y + 1, 6.5, 3.5, (150, 44, 52, 255))
+    for i, tall in enumerate((4, 6, 6, 4)):
+        p.box(16 + i * 3, y + 1 - tall // 2, 2, tall, (238, 226, 200, 255))
     # collar and head
-    hx, hy = 35, y - 8 + math.cos(a) * 1.2
+    hx, hy = 32, y - 8 + math.cos(a) * 1.2
     p.box(28, y - 7, 5, 8, (196, 48, 56, 255))
     p.box(30, y + 0, 3, 3, (246, 204, 84, 255))
     p.ball(hx, hy, 8.5, 7.5, skin)
@@ -212,13 +229,13 @@ def dog(t, skin, dead=False):
 def brute(t, skin, dead=False):
     """Wide zombie bulldog with a spiked collar and a tyre on one shoulder."""
     p = Pad(60, 60)
-    s = math.sin(t * math.tau)
-    bob = abs(math.cos(t * math.tau)) * 1.6
+    s, co = math.sin(t * math.tau), math.cos(t * math.tau)
+    bob = abs(s) * 2
     dark = shade(skin, 0.68)
     y = 38 - bob
     for sign, c in ((-1, dark), (1, skin)):
-        x = 27 + sign * 8 + s * sign * 3
-        up = max(0, s * sign) * 3
+        x = 27 + sign * 2 + co * sign * 7
+        up = max(0, -s * sign) * 4
         p.box(x - 4, y + 9, 9, 10 - up + bob, c)
         p.box(x - 4, 55 - up, 12, 3, shade(c, 0.85))
     p.box(37, y - 3 - s * 2, 13, 8, dark)
@@ -242,7 +259,8 @@ def brute(t, skin, dead=False):
         p.poly([(hx - 12 + i * 6, hy + 14), (hx - 10 + i * 6, hy + 18), (hx - 8 + i * 6, hy + 14)], (214, 220, 230, 255))
     p.ball(15, y - 7, 8, 8, (56, 54, 66, 255))
     p.oval(15, y - 7, 3.5, 3.5, (126, 130, 146, 255))
-    p.ball(43, y + 1 + s * 2, 7, 6, shade(skin, 1.08))
+    p.oval(43, y + 1 + s * 2, 8, 7, INK)
+    p.ball(43, y + 1 + s * 2, 7, 6, shade(skin, 1.12))
     for i in range(3):
         p.box(46 + i, y - 3 + s * 2 + i * 3, 3, 2, TOOTH)
     return p.outline().im
@@ -253,11 +271,11 @@ def tank_plates(p, y, steel, rust):
     p.poly([(24, y - 12), (56, y - 14), (60, y + 8), (42, y + 18), (24, y + 10)], steel)
     p.poly([(24, y + 1), (60, y - 1), (60, y + 8), (42, y + 18), (24, y + 10)], shade(steel, 0.78))
     p.line([(25, y - 11), (55, y - 13)], shade(steel, 1.5), 2)
-    p.poly([(46, y - 9), (56, y + 1), (46, y + 11), (36, y + 1)], (246, 196, 62, 255))
-    p.poly([(46, y - 6), (53, y + 1), (46, y + 8), (39, y + 1)], INK)
-    p.poly([(46, y - 4), (51, y + 1), (46, y + 6), (41, y + 1)], (246, 196, 62, 255))
-    p.box(45, y - 2, 2, 4, INK)
-    p.box(45, y + 3, 2, 1, INK)
+    p.poly([(41, y - 9), (51, y + 1), (41, y + 11), (31, y + 1)], (246, 196, 62, 255))
+    p.poly([(41, y - 6), (48, y + 1), (41, y + 8), (34, y + 1)], INK)
+    p.poly([(41, y - 4), (46, y + 1), (41, y + 6), (36, y + 1)], (246, 196, 62, 255))
+    p.box(40, y - 2, 2, 4, INK)
+    p.box(40, y + 3, 2, 1, INK)
     for bx, by in ((27, y - 9), (54, y - 10), (57, y + 5), (27, y + 8)):
         p.box(bx, by, 2, 2, shade(steel, 0.5))
     p.box(29, y + 4, 4, 7, rust)
@@ -268,14 +286,14 @@ def tank(t, skin, dead=False, cracked=False):
     """The boss: a zombie bear plated in scrap metal, road signs and a pot helmet.
     cracked is the last phase: the helmet and half the plates are gone."""
     p = Pad(84, 84)
-    s = math.sin(t * math.tau)
-    bob = abs(math.cos(t * math.tau)) * 1.8
+    s, co = math.sin(t * math.tau), math.cos(t * math.tau)
+    bob = abs(s) * 2
     dark = shade(skin, 0.66)
     steel, rust = (142, 152, 172, 255), (176, 92, 52, 255)
     y = 52 - bob
     for sign, c in ((-1, dark), (1, skin)):
-        x = 38 + sign * 12 + s * sign * 4
-        up = max(0, s * sign) * 4
+        x = 38 + sign * 3 + co * sign * 10
+        up = max(0, -s * sign) * 5
         p.box(x - 7, y + 14, 14, 15 - up + bob, c)
         p.box(x - 7, 77 - up, 18, 5, shade(c, 0.85))
         p.box(x - 8, y + 17, 16, 5, steel)
@@ -319,7 +337,8 @@ def tank(t, skin, dead=False, cracked=False):
     p.poly([(11, y - 13), (16, y - 18), (23, y - 18), (28, y - 13), (28, y - 6), (23, y - 1), (16, y - 1), (11, y - 6)], (202, 46, 54, 255))
     p.box(14, y - 11, 11, 3, (244, 236, 226, 255))
     ay = y + 1 + s * 3
-    p.ball(60, ay, 10, 8, shade(skin, 1.06))
+    p.oval(60, ay, 11, 9, INK)
+    p.ball(60, ay, 10, 8, shade(skin, 1.1))
     p.box(51, ay - 5, 6, 11, steel)
     for i in range(4):
         p.box(67 + (i % 2), ay - 6 + i * 4, 5, 2, TOOTH)
@@ -337,14 +356,14 @@ def sheet(name, draw, frames=6):
 
 def enemies():
     (OUT / "enemies").mkdir(parents=True, exist_ok=True)
-    green = (126, 168, 88, 255)
+    green = (138, 162, 92, 255)
     sheet("walker", lambda t, d: cat(t, green, (92, 128, 176, 255), d))
     sheet("medic", lambda t, d: cat(t, (124, 190, 164, 255), (238, 242, 240, 255), d, "medic"))
     sheet("commander", lambda t, d: cat(t, (164, 130, 186, 255), (136, 48, 94, 255), d, "commander"))
     sheet("runner", lambda t, d: dog(t, (196, 146, 82, 255), d))
     sheet("brute", lambda t, d: brute(t, (206, 122, 84, 255), d))
-    sheet("tank", lambda t, d: tank(t, (112, 136, 96, 255), d))
-    sheet("tank_cracked", lambda t, d: tank(t, (112, 136, 96, 255), d, True))
+    sheet("tank", lambda t, d: tank(t, (119, 136, 84, 255), d))
+    sheet("tank_cracked", lambda t, d: tank(t, (119, 136, 84, 255), d, True))
 
 
 # ---------------------------------------------------------------- base and gun
@@ -352,7 +371,7 @@ def sandbag_ring(state, rng):
     """The wall. state 0 is whole, 1 is battered, 2 is nearly gone."""
     p = Pad(136, 136)
     c = 68
-    tan = [(206, 176, 124, 255), (190, 158, 108, 255), (218, 190, 140, 255)]
+    tan = [(190, 162, 122, 255), (174, 147, 112, 255), (202, 174, 134, 255)]
     for row, (r, n) in enumerate(((52, 26), (46, 23))):
         for i in range(n):
             ang = math.tau * (i + row * 0.5) / n
@@ -367,7 +386,7 @@ def sandbag_ring(state, rng):
             bag.ball(9, 7, 7, 4.4, col)
             bag.box(3, 6, 1, 3, shade(col, 0.6))
             bag.box(14, 6, 1, 3, shade(col, 0.6))
-            bag.outline((74, 52, 36, 255))
+            bag.outline((40, 28, 22, 255))
             turned = bag.im.rotate(-math.degrees(ang) + 90, resample=Image.NEAREST, expand=True)
             p.im.alpha_composite(turned, (round(x - turned.width / 2), round(y - turned.height / 2)))
     if state:
@@ -390,13 +409,13 @@ def yard():
         p.box(c + math.cos(a) * r, c + math.sin(a) * r, 2, 1, rng.choice([(130, 102, 74, 255), (160, 130, 96, 255)]))
     # round wooden deck under the gun
     p.oval(c, c, 25, 25, INK)
-    p.oval(c, c, 24, 24, (122, 76, 44, 255))
+    p.oval(c, c, 24, 24, (112, 72, 47, 255))
     for i in range(-3, 4):
         half = math.sqrt(max(0, 24 * 24 - (i * 7) ** 2))
-        p.box(c - half, c + i * 7, half * 2, 1, (86, 50, 30, 255))
-        p.box(c - half + 4, c + i * 7 + 2, max(1, half - 6), 1, (146, 96, 58, 255))
+        p.box(c - half, c + i * 7, half * 2, 1, (76, 45, 27, 255))
+        p.box(c - half + 4, c + i * 7 + 2, max(1, half - 6), 1, (134, 90, 58, 255))
     # crates and jerry cans around the deck
-    for x, y, w, h, col in ((14, 30, 12, 11, (74, 104, 66, 255)), (17, 60, 11, 11, (150, 98, 54, 255)), (72, 26, 11, 12, (150, 98, 54, 255)), (76, 58, 9, 13, (184, 58, 50, 255)), (44, 80, 13, 9, (74, 104, 66, 255))):
+    for x, y, w, h, col in ((14, 30, 12, 11, (74, 104, 66, 255)), (17, 60, 11, 11, (150, 98, 54, 255)), (72, 26, 11, 12, (150, 98, 54, 255)), (76, 58, 9, 13, (140, 46, 46, 255)), (44, 80, 13, 9, (74, 104, 66, 255))):
         p.box(x - 1, y - 1, w + 2, h + 2, INK)
         p.box(x, y, w, h, col)
         p.box(x, y, w, 2, shade(col, 1.3))
@@ -408,22 +427,39 @@ def yard():
 def gun():
     """Mounted gun seen from above, pointing right. Its shield is a keyboard key."""
     p = Pad(56, 32)
-    steel = (112, 122, 142, 255)
-    # twin barrels
-    for y in (12, 18):
-        p.box(28, y, 24, 3, steel)
-        p.box(28, y, 24, 1, shade(steel, 1.4))
-        p.box(49, y - 1, 5, 5, shade(steel, 0.65))
-    p.box(18, 8, 16, 16, shade(steel, 0.7))
-    p.box(18, 8, 16, 3, shade(steel, 1.05))
-    p.box(8, 5, 14, 5, (92, 116, 70, 255))
-    p.box(8, 22, 14, 5, (92, 116, 70, 255))
-    # the key
-    p.box(8, 7, 18, 18, (150, 150, 158, 255))
-    p.box(9, 7, 15, 15, (238, 238, 240, 255))
-    p.box(9, 7, 15, 2, (255, 255, 255, 255))
-    for box in ((13, 10, 2, 9), (13, 10, 7, 2), (13, 14, 6, 2), (13, 17, 7, 2)):
-        p.box(*box, (54, 54, 62, 255))
+    steel, light, dark, grip = (112, 114, 120, 255), (196, 198, 204, 255), (60, 60, 68, 255), (52, 44, 44, 255)
+    olive = (97, 136, 76, 255)
+    # grips at the back, ammo belts feeding in from the sides
+    p.box(3, 9, 7, 3, grip)
+    p.box(3, 20, 7, 3, grip)
+    for y in (3, 25):
+        p.box(14, y, 13, 4, olive)
+        p.box(14, y, 13, 1, shade(olive, 1.3))
+        for x in range(16, 26, 3):
+            p.box(x, y + 1, 2, 2, (246, 196, 84, 255))
+    # twin barrels with open muzzles
+    for y in (10, 18):
+        p.box(28, y, 22, 4, steel)
+        p.box(28, y, 22, 1, light)
+        p.box(28, y + 3, 22, 1, dark)
+        p.box(47, y - 1, 7, 6, dark)
+        p.box(47, y - 1, 7, 1, steel)
+        p.box(52, y + 1, 2, 2, INK)
+    # slotted cooling jacket and the body
+    p.box(29, 9, 10, 14, dark)
+    p.box(29, 9, 10, 1, light)
+    for x in (31, 34, 37):
+        p.box(x, 11, 1, 10, INK)
+    p.box(9, 6, 20, 20, steel)
+    p.box(9, 6, 20, 2, light)
+    p.box(9, 23, 20, 3, dark)
+    # the key, straight off the logo
+    p.box(10, 8, 16, 16, INK)
+    p.box(11, 9, 14, 14, (150, 150, 152, 255))
+    p.box(11, 9, 13, 12, (222, 222, 222, 255))
+    p.box(11, 9, 13, 1, (250, 250, 250, 255))
+    for box in ((15, 11, 2, 8), (15, 11, 6, 2), (15, 14, 5, 2), (15, 17, 6, 2)):
+        p.box(*box, (35, 35, 35, 255))
     return p.outline().im
 
 
@@ -532,7 +568,7 @@ def icons():
     def up_wall(p):
         for r in range(3):
             for i in range(3):
-                p.oval(6 + i * 8 + (r % 2) * 2 - 1, 7 + r * 7, 4, 3, (206, 176, 124, 255))
+                p.oval(6 + i * 8 + (r % 2) * 2 - 1, 7 + r * 7, 4, 3, (190, 162, 122, 255))
                 p.box(3 + i * 8 + (r % 2) * 2, 9 + r * 7, 5, 1, (140, 110, 74, 255))
 
     def up_life(p):
@@ -580,7 +616,51 @@ class Map(Pad):
         self.box(x - 1, y - 1, w + 2, h + 2, INK)
         self.box(x, y, w, h, c)
 
-    def tree(self, x, y, r, c=(74, 122, 62, 255)):
+    def ground_shadow(self):
+        """Sits the sandbags on the ground."""
+        sh = Image.new("RGBA", (W, H), CLEAR)
+        ImageDraw.Draw(sh).ellipse((CX - 60, CY - 57, CX + 72, CY + 74), fill=(0, 0, 0, 58))
+        self.im.alpha_composite(sh)
+
+    def goo(self, spots):
+        """Zombie slime, flat and quiet so it is never mistaken for a zombie."""
+        for x, y, r in spots:
+            # one flat puddle with ragged edges and a few drips
+            drips = [(self.rng.uniform(0.5, 1.0) * r, math.tau * k / 9 + self.rng.random() * 0.5) for k in range(9)]
+            for c, k in (((66, 82, 50, 255), 1.0), ((84, 104, 58, 255), 0.7)):
+                self.oval(x, y, r * 0.95 * k, r * 0.6 * k, c)
+                for far, a in drips:
+                    self.oval(x + math.cos(a) * far * 1.1 * k, y + math.sin(a) * far * 0.7 * k, 2.6 * k, 1.8 * k, c)
+            for far, a in drips[::4]:
+                self.box(x + math.cos(a) * (far + 7), y + math.sin(a) * (far + 3), 2, 2, (66, 82, 50, 255))
+
+    def skid(self, x, y, w, deg):
+        p = Pad(w, 18)
+        p.box(0, 1, w, 3, (62, 62, 64, 255))
+        p.box(0, 13, w, 3, (62, 62, 64, 255))
+        im = p.im.rotate(deg, expand=True)
+        self.im.alpha_composite(im, (x, y))
+
+    def barrier(self, x, y, w=36):
+        """A striped roadblock."""
+        self.shadowed(x, y, w, 7, (226, 222, 210, 255), 3)
+        for k in range(0, w - 3, 10):
+            self.poly([(x + k, y + 6), (x + k + 4, y), (x + k + 8, y), (x + k + 4, y + 6)], (206, 120, 48, 255))
+        for k in (3, w - 6):
+            self.box(x + k, y + 8, 3, 4, INK)
+
+    def case(self, x, y, c=(128, 84, 58, 255)):
+        """A dropped suitcase."""
+        self.box(x + 3, y - 3, 6, 3, INK)
+        self.shadowed(x, y, 13, 9, c, 2)
+        self.box(x, y + 4, 13, 1, shade(c, 0.6))
+
+    def cone(self, x, y):
+        self.box(x - 1, y + 5, 8, 2, INK)
+        self.poly([(x, y + 5), (x + 2, y - 2), (x + 4, y - 2), (x + 6, y + 5)], (220, 120, 50, 255))
+        self.box(x + 1, y + 1, 4, 2, (240, 234, 220, 255))
+
+    def tree(self, x, y, r, c=(58, 116, 54, 255)):
         blob = Pad(r * 2 + 12, r * 2 + 12)
         m = r + 6
         for i in range(7):
@@ -589,16 +669,18 @@ class Map(Pad):
         for i in range(6):
             a = math.tau * i / 6 + self.rng.random()
             blob.oval(m - 1 + math.cos(a) * r * 0.42, m - 2 + math.sin(a) * r * 0.42, r * 0.42, r * 0.4, c)
-        blob.oval(m - r * 0.25, m - r * 0.35, r * 0.4, r * 0.32, shade(c, 1.18))
-        blob.outline((30, 46, 34, 255))
+        blob.oval(m - r * 0.25, m - r * 0.35, r * 0.4, r * 0.32, shade(c, 1.1))
+        blob.outline((20, 32, 18, 255))
         sh = Image.new("RGBA", blob.im.size, CLEAR)
         ImageDraw.Draw(sh).ellipse([6, 8, r * 2 + 10, r * 2 + 11], fill=(0, 0, 0, 80))
         self.im.alpha_composite(sh, (max(0, round(x - r)), max(0, round(y - r))))
         self.im.alpha_composite(blob.im, (max(0, round(x - m)), max(0, round(y - m))))
 
-    def car(self, x, y, c, across=False, roof=None):
+    def car(self, x, y, c, across=False, roof=None, turn=0):
         p = Pad(52, 30)
-        p.oval(12, 4, 5, 3, INK); p.oval(39, 4, 5, 3, INK); p.oval(12, 25, 5, 3, INK); p.oval(39, 25, 5, 3, INK)
+        for wx in (12, 39):
+            p.oval(wx, 5, 5, 2, INK)
+            p.oval(wx, 24, 5, 2, INK)
         p.box(3, 5, 46, 20, c)
         p.box(3, 5, 46, 3, shade(c, 1.25))
         p.box(3, 22, 46, 3, shade(c, 0.7))
@@ -610,7 +692,10 @@ class Map(Pad):
         im = p.outline().im
         if across:
             im = im.rotate(90, expand=True)
-        sh = Image.new("RGBA", im.size, (0, 0, 0, 60))
+        if turn:
+            im = im.rotate(turn, expand=True)
+        sh = Image.new("RGBA", im.size, CLEAR)
+        sh.paste((0, 0, 0, 70), (0, 0), im.getchannel("A").point(lambda a: 255 if a else 0))
         self.im.alpha_composite(sh, (x + 3, y + 4))
         self.im.alpha_composite(im, (x, y))
 
@@ -620,25 +705,25 @@ class Map(Pad):
         for y in range(v.height):
             for x in range(v.width):
                 d = math.hypot((x * 10 - CX) / 470, (y * 10 - CY) / 400)
-                v.putpixel((x, y), min(120, int(max(0, d - 0.45) * 110)))
+                v.putpixel((x, y), min(80, int(max(0, d - 0.5) * 80)))
         v = v.resize((W, H), Image.NEAREST)
-        dark = Image.new("RGBA", (W, H), (18, 14, 34, 255))
+        dark = Image.new("RGBA", (W, H), (8, 8, 12, 255))
         dark.putalpha(v)
         self.im.alpha_composite(dark)
 
 
 def suburb():
-    grass = (104, 148, 78, 255)
+    grass = (86, 124, 70, 255)
     m = Map(grass, 7)
-    m.specks((0, 0, W, H), [(94, 136, 70, 255), (118, 162, 88, 255), (88, 128, 66, 255)], 7000, 3)
-    road, kerb = (92, 92, 104, 255), (176, 172, 164, 255)
+    m.specks((0, 0, W, H), [(78, 114, 63, 255), (96, 134, 78, 255)], 2200, 3)
+    road, kerb = (100, 100, 102, 255), (178, 177, 172, 255)
     # crossroads with the base in the middle
     for r in ((0, CY - 50, W, 100), (CX - 50, 0, 100, H)):
         m.box(r[0] - (0 if r[2] == W else 8), r[1] - (8 if r[2] == W else 0), r[2] + (0 if r[2] == W else 16), r[3] + (16 if r[2] == W else 0), kerb)
     m.box(0, CY - 50, W, 100, road)
     m.box(CX - 50, 0, 100, H, road)
-    m.specks((0, CY - 50, W, CY + 50), [(84, 84, 96, 255), (102, 102, 114, 255)], 1500, 3)
-    m.specks((CX - 50, 0, CX + 50, H), [(84, 84, 96, 255), (102, 102, 114, 255)], 1200, 3)
+    m.specks((0, CY - 50, W, CY + 50), [(94, 94, 96, 255), (107, 107, 109, 255)], 450, 3)
+    m.specks((CX - 50, 0, CX + 50, H), [(94, 94, 96, 255), (107, 107, 109, 255)], 350, 3)
     for x in range(6, W, 34):
         if abs(x - CX) > 96:
             m.box(x, CY - 1, 18, 3, (230, 206, 120, 255))
@@ -650,52 +735,77 @@ def suburb():
             m.box(CX + s * 80 - 9, CY - 45 + i * 13, 18, 7, (206, 204, 200, 255))
             m.box(CX - 45 + i * 13, CY + s * 80 - 9, 7, 18, (206, 204, 200, 255))
     # houses from above, two on each side
-    roofs = [(178, 84, 62, 255), (92, 112, 148, 255), (150, 112, 78, 255), (112, 96, 132, 255)]
+    roofs = [(146, 80, 68, 255), (88, 104, 126, 255), (130, 104, 78, 255), (112, 96, 104, 255)]
+    order = [0, 1, 2, 3, 2, 3, 1, 0, 1, 2, 3, 0, 3, 0, 1, 2]
     spots = [(112, 186), (252, 176), (500, 180), (650, 190), (108, 424), (250, 432), (500, 428), (648, 420),
              (30, 30), (220, 20), (520, 24), (720, 34), (40, 590), (230, 596), (520, 590), (716, 584)]
     # the far row first, only tall phone screens and ultra wide ones see it
     for i, (x, y) in reversed(list(enumerate(spots))):
         w, h = 112, 84
-        c = roofs[i % 4]
+        c = roofs[order[i]]
         top = y < CY
         dx = x + 70
         m.box(dx, y + h if top else CY + 58, 26, (CY - 58) - (y + h) if top else y - (CY + 58), (168, 162, 152, 255))
         m.shadowed(x, y, w, h, c, 9)
-        for r in range(0, h, 7):
-            m.box(x, y + r, w, 1, shade(c, 0.82))
-            for k in range(0, w, 14):
-                m.box(x + k + (7 if (r // 7) % 2 else 0), y + r, 1, 7, shade(c, 0.86))
-        m.poly([(x, y), (x + 26, y + h // 2), (x, y + h - 1)], shade(c, 0.84))
-        m.poly([(x + w - 1, y), (x + w - 27, y + h // 2), (x + w - 1, y + h - 1)], shade(c, 0.7))
+        # lit from the top left, so all four slopes differ
+        m.box(x, y, w, h // 2, shade(c, 1.1))
+        m.box(x, y + h // 2, w, h - h // 2, shade(c, 0.84))
+        for r in range(8, h, 10):
+            m.box(x, y + r, w, 1, shade(c, 1.0 if r < h // 2 else 0.75))
+        m.poly([(x, y), (x + 26, y + h // 2), (x, y + h - 1)], shade(c, 0.95))
+        m.poly([(x + w - 1, y), (x + w - 27, y + h // 2), (x + w - 1, y + h - 1)], shade(c, 0.68))
         m.line([(x + 26, y + h // 2), (x + w - 27, y + h // 2)], shade(c, 1.35), 2)
-        m.box(x + 84, y + 12, 12, 12, INK)
-        m.box(x + 85, y + 13, 10, 10, (150, 78, 66, 255))
-        m.box(x + 87, y + 15, 6, 6, (40, 32, 40, 255))
+        chimney = x + (74 if i % 2 else 28)
+        m.box(chimney, y + 10, 12, 12, INK)
+        m.box(chimney + 1, y + 11, 10, 10, (138, 86, 70, 255))
+        m.box(chimney + 3, y + 13, 6, 6, (40, 32, 34, 255))
+        if i in (1, 6):
+            # someone patched the roof in a hurry
+            m.box(x + 44, y + 52, 26, 16, INK)
+            for k in range(3):
+                m.box(x + 45, y + 53 + k * 5, 24, 4, (166, 122, 78, 255))
     # hedges, trees, cars and a paddling pool
     for x, y, w in ((30, 292, 96), (560, 292, 150), (30, 400, 120), (600, 400, 170), (190, 292, 40)):
-        for k in range(0, w, 11):
-            m.tree(x + k, y, 8, (66, 116, 60, 255))
+        # clipped box hedges
+        m.shadowed(x, y - 7, w, 14, (54, 98, 50, 255), 4)
+        m.box(x, y - 7, w, 4, (74, 122, 64, 255))
+        for k in range(4, w - 3, 9):
+            m.box(x + k, y - 5 + (k // 9 % 3) * 4, 3, 1, (92, 142, 78, 255))
     for x, y, r in ((44, 150, 26), (240, 200, 15), (632, 214, 18), (800, 250, 26), (40, 500, 26), (236, 500, 17), (630, 500, 19), (800, 540, 26), (180, 60, 22), (470, 130, 14), (386 - 30, 150, 15), (672, 90, 20), (190, 560, 20), (680, 560, 18), (372, 560, 14), (490, 560, 15)):
         m.tree(x, y, r)
-    m.car(168, 306, (196, 74, 62, 255))
-    m.car(640, 360, (86, 126, 178, 255))
-    m.car(436, 186, (224, 190, 88, 255), True)
-    m.car(396, 470, (120, 150, 110, 255), True)
+    m.goo(((330, 262, 8), (522, 280, 7), (300, 388, 9), (566, 396, 7), (456, 512, 8), (700, 330, 9)))
+    m.skid(226, 330, 46, 20)
+    m.skid(588, 362, 46, -15)
+    m.car(172, 302, (172, 72, 62, 255), turn=20)
+    m.car(634, 340, (86, 116, 156, 255), turn=-15)
+    m.barrier(284, 312)
+    m.barrier(548, 382)
+    m.case(272, 372)
+    m.case(590, 318, (84, 100, 116, 255))
+    m.car(436, 186, (204, 172, 84, 255), True)
+    m.car(396, 470, (112, 134, 104, 255), True)
     for x, y in ((236, 276), (628, 424)):
-        m.oval(x, y, 15, 10, INK); m.oval(x, y, 14, 9, (228, 96, 110, 255)); m.oval(x, y, 11, 6, (112, 196, 226, 255))
+        m.oval(x, y, 15, 10, INK); m.oval(x, y, 14, 9, (228, 96, 110, 255)); m.oval(x, y, 11, 6, (112, 176, 200, 255))
+    m.ground_shadow()
     m.vignette()
     return m.im
 
 
 def hospital():
-    tar = (106, 114, 128, 255)
+    tar = (112, 118, 126, 255)
     m = Map(tar, 11)
-    m.specks((0, 0, W, H), [(98, 106, 120, 255), (116, 124, 138, 255), (92, 98, 112, 255)], 8000, 3)
+    m.specks((0, 0, W, H), [(105, 111, 119, 255), (119, 125, 133, 255)], 1800, 3)
     white = (222, 226, 226, 255)
     # helipad under the base
-    m.oval(CX, CY, 118, 118, (84, 92, 108, 255))
-    for r, c in ((112, (232, 196, 84, 255)), (106, (84, 92, 108, 255))):
-        m.oval(CX, CY, r, r, c)
+    pad = (88, 90, 95, 255)
+    m.oval(CX, CY, 118, 118, pad)
+    for i in range(0, 32, 2):
+        m.d.arc((CX - 112, CY - 112, CX + 112, CY + 112), i * 11.25, i * 11.25 + 13, fill=(190, 166, 96, 255), width=5)
+    # crosses painted on the ground, where every screen can see them
+    for x in (230, 630):
+        m.oval(x, CY, 32, 32, pad)
+        m.box(x - 20, CY - 6, 40, 12, (186, 192, 190, 255))
+        m.box(x - 6, CY - 20, 12, 40, (186, 192, 190, 255))
     # parking bays, top and bottom
     for y in (226, 420):
         for x in range(20, W - 20, 42):
@@ -709,25 +819,36 @@ def hospital():
         m.shadowed(x, y, w, h, c, 12)
         m.box(x + 5, y + 5, w - 10, h - 10, shade(c, 0.9))
         m.box(x + 5, y + 5, w - 10, 2, shade(c, 0.74))
+        # the wall under the roof edge
+        m.box(x, y + h - 7, w, 7, shade(c, 0.62))
         for _ in range(max(1, w // 90)):
             ax, ay = m.rng.randrange(x + 12, x + w - 40), m.rng.randrange(y + 12, max(y + 13, y + h - 32))
+            # keep clear of the roof signs
+            if y < CY and (215 < ax < 290 or 365 < ax < 495 or 545 < ax < 620):
+                continue
             m.shadowed(ax, ay, 26, 18, (170, 178, 186, 255), 3)
             for k in range(4):
                 m.box(ax + 3, ay + 3 + k * 4, 20, 2, (120, 128, 140, 255))
-    block(40, 92, 300, 116, (214, 218, 214, 255))
-    block(520, 92, 300, 116, (214, 218, 214, 255))
-    block(330, 60, 200, 128, (196, 206, 206, 255))
+    block(40, 92, 300, 116, (190, 194, 190, 255))
+    block(520, 92, 300, 116, (190, 194, 190, 255))
+    block(330, 60, 200, 128, (176, 186, 186, 255))
     m.box(CX - 34, 126, 68, 56, (72, 164, 118, 255))
     m.box(CX - 8, 132, 16, 44, white)
     m.box(CX - 22, 146, 44, 16, white)
-    block(20, 500, 240, 130, (206, 210, 208, 255))
-    block(600, 500, 240, 130, (206, 210, 208, 255))
+    for x in (247, 577):
+        m.shadowed(x, 152, 36, 36, (72, 148, 110, 255), 4)
+        m.box(x + 6, 166, 24, 8, white)
+        m.box(x + 14, 158, 8, 24, white)
+    # the canopy over the emergency doors
+    m.shadowed(CX - 62, 187, 124, 9, (162, 56, 52, 255), 4)
+    block(20, 500, 240, 130, (184, 188, 186, 255))
+    block(600, 500, 240, 130, (184, 188, 186, 255))
     # ambulances, cars, garden strips
-    for x, y in ((112, 226), (590, 420)):
+    for x, y in ((112, 226), (576, 420)):
         m.car(x - 4, y + 8, (240, 240, 236, 255), True, (240, 240, 236, 255))
         m.box(x + 6, y + 30, 8, 3, (46, 158, 104, 255))
         m.box(x + 8, y + 28, 3, 8, (46, 158, 104, 255))
-    for x, y, c in ((238, 232, (94, 132, 176, 255)), (658, 230, (190, 88, 72, 255)), (742, 230, (218, 196, 116, 255)), (70, 424, (126, 146, 112, 255)), (196, 424, (150, 112, 160, 255)), (716, 424, (94, 132, 176, 255))):
+    for x, y, c in ((238, 232, (88, 112, 144, 255)), (658, 230, (190, 88, 72, 255)), (742, 230, (196, 176, 108, 255)), (70, 424, (126, 146, 112, 255)), (196, 424, (150, 112, 160, 255)), (702, 424, (88, 112, 144, 255))):
         m.car(x, y, c, True)
     for x in (20, W - 140):
         m.box(x - 2, CY - 24, 124, 48, (178, 178, 172, 255))
@@ -736,69 +857,128 @@ def hospital():
             m.tree(x + 16 + k * 29, CY, 13)
     for i in range(6):
         m.box(CX - 40 + i * 15, 196, 9, 26, white)
-    m.box(CX - 110, 520, 220, 5, (232, 196, 84, 255))
+    m.goo(((300, 262, 8), (548, 250, 7), (318, 436, 9), (520, 470, 8), (690, 316, 7), (176, 392, 8)))
+    # a field tent, stretchers and cones from when it all went wrong
+    for x, y in ((288, 212), (626, 446)):
+        m.shadowed(x, y, 46, 34, (196, 194, 178, 255), 5)
+        m.box(x, y + 17, 46, 17, (170, 168, 152, 255))
+        m.box(x, y + 16, 46, 1, (226, 224, 210, 255))
+        m.box(x + 17, y + 14, 12, 4, (72, 148, 110, 255))
+        m.box(x + 21, y + 10, 4, 12, (72, 148, 110, 255))
+        m.cone(x - 12, y + 26)
+        m.cone(x + 52, y + 26)
+    for x, y in ((276, 300), (556, 398)):
+        m.shadowed(x, y, 26, 11, (206, 212, 214, 255), 3)
+        m.box(x + 1, y + 1, 6, 9, (244, 244, 240, 255))
+        m.box(x + 12, y, 2, 11, (112, 146, 158, 255))
+    m.ground_shadow()
     m.vignette()
     return m.im
 
 
 def mall():
-    pave = (186, 164, 140, 255)
+    pave = (172, 157, 138, 255)
     m = Map(pave, 13)
     for y in range(0, H, 20):
         for x in range(0, W, 20):
             k = m.rng.random()
             c = shade(pave, 0.95) if (x // 20 + y // 20) % 2 else pave
             if k < 0.08:
-                c = shade(pave, 0.88)
+                c = shade(pave, 0.92)
             m.box(x, y, 20, 20, c)
-            m.box(x, y, 20, 1, shade(pave, 0.84))
-            m.box(x, y, 1, 20, shade(pave, 0.84))
+            m.box(x, y, 20, 1, shade(pave, 0.9))
+            m.box(x, y, 1, 20, shade(pave, 0.9))
     # tiled star round the base
-    for r, c in ((140, (150, 92, 78, 255)), (132, (206, 186, 160, 255)), (124, (108, 122, 138, 255)), (112, (196, 176, 150, 255))):
+    for r, c in ((140, (134, 78, 68, 255)), (132, (192, 178, 156, 255)), (124, (86, 98, 112, 255)), (112, (158, 146, 130, 255))):
         m.oval(CX, CY, r, r, c)
     for i in range(16):
         a = math.tau * i / 16
-        m.poly([(CX + math.cos(a) * 112, CY + math.sin(a) * 112), (CX + math.cos(a + 0.1) * 60, CY + math.sin(a + 0.1) * 60), (CX + math.cos(a - 0.1) * 60, CY + math.sin(a - 0.1) * 60)], (150, 92, 78, 255))
+        m.poly([(CX + math.cos(a) * 112, CY + math.sin(a) * 112), (CX + math.cos(a + 0.1) * 60, CY + math.sin(a + 0.1) * 60), (CX + math.cos(a - 0.1) * 60, CY + math.sin(a - 0.1) * 60)], (134, 78, 68, 255))
     # shops with striped awnings
-    stripe = [((206, 70, 70, 255), 0), ((72, 128, 168, 255), 1), ((226, 164, 64, 255), 2), ((96, 148, 96, 255), 3)]
-    def shop(x, y, w, down, c):
+    stripe = [((176, 62, 60, 255), 0), ((72, 116, 148, 255), 1), ((206, 150, 64, 255), 2), ((88, 130, 84, 255), 3)]
+    def sign(kind, x, y):
+        """What the shop sells, on a board big enough to read."""
+        m.shadowed(x, y, 34, 26, (236, 230, 214, 255), 3)
+        if kind == 0:  # burger
+            m.oval(x + 17, y + 10, 10, 5, (206, 146, 74, 255))
+            m.box(x + 7, y + 11, 21, 3, (104, 148, 76, 255))
+            m.box(x + 7, y + 14, 21, 3, (110, 62, 44, 255))
+            m.box(x + 8, y + 17, 19, 3, (206, 146, 74, 255))
+        elif kind == 1:  # shoe
+            m.poly([(x + 7, y + 6), (x + 14, y + 6), (x + 18, y + 12), (x + 28, y + 15), (x + 28, y + 19), (x + 7, y + 19)], (72, 116, 148, 255))
+            m.box(x + 7, y + 19, 22, 2, INK)
+        elif kind == 2:  # cup
+            m.box(x + 9, y + 7, 13, 13, (150, 86, 58, 255))
+            m.box(x + 22, y + 9, 5, 2, (150, 86, 58, 255)); m.box(x + 25, y + 9, 2, 7, (150, 86, 58, 255)); m.box(x + 22, y + 14, 5, 2, (150, 86, 58, 255))
+            m.box(x + 12, y + 3, 1, 3, INK); m.box(x + 17, y + 3, 1, 3, INK)
+        else:  # shirt
+            m.poly([(x + 11, y + 5), (x + 23, y + 5), (x + 29, y + 10), (x + 25, y + 14), (x + 23, y + 12), (x + 23, y + 21), (x + 11, y + 21), (x + 11, y + 12), (x + 9, y + 14), (x + 5, y + 10)], (88, 130, 84, 255))
+
+    def shop(x, y, w, down, c, kind):
         h = 78
-        m.shadowed(x, y, w, h, (128, 112, 116, 255), 10)
-        m.box(x + 4, y + 4, w - 8, h - 8, (146, 130, 132, 255))
-        m.shadowed(x + w // 2 - 16, y + 18, 32, 22, (176, 182, 188, 255), 3)
+        roof = shade(tuple((v + 110) // 2 for v in c[:3]), 0.72)
+        m.shadowed(x, y, w, h, roof, 10)
+        m.box(x + 4, y + 4, w - 8, h - 8, shade(roof, 1.12))
+        m.shadowed(x + 14, y + 12, 26, 18, (150, 154, 158, 255), 3)
+        for k in range(4):
+            m.box(x + 17, y + 15 + k * 4, 20, 2, (108, 112, 118, 255))
+        sign(kind, x + w // 2 - 4, y + 38 if down else y + 14)
         ay = y + h if down else y - 18
-        m.shadowed(x + 6, ay, w - 12, 18, (240, 234, 222, 255), 5)
+        m.shadowed(x + 6, ay, w - 12, 18, (222, 216, 204, 255), 5)
         for k in range(x + 6, x + w - 14, 16):
             m.box(k, ay, 8, 18, c)
         m.box(x + 6, ay + (15 if down else 0), w - 12, 3, shade(c, 0.6))
     for i, x in enumerate((16, 158, 300, 442, 584, 726)):
         if i in (2, 3):
             continue
-        shop(x, 122, 122, True, stripe[i % 4][0])
-        shop(x, H - 200, 122, False, stripe[(i + 2) % 4][0])
-        shop(x, 6, 122, True, stripe[(i + 1) % 4][0])
-        shop(x, H - 84, 122, False, stripe[(i + 3) % 4][0])
+        shop(x, 122, 122, True, stripe[i % 4][0], i % 4)
+        shop(x, H - 200, 122, False, stripe[(i + 2) % 4][0], (i + 2) % 4)
+        shop(x, 6, 122, True, stripe[(i + 1) % 4][0], (i + 1) % 4)
+        shop(x, H - 84, 122, False, stripe[(i + 3) % 4][0], (i + 3) % 4)
     # the big entrance, top and bottom
     for y in (118, H - 194):
-        m.shadowed(CX - 120, y, 240, 66, (92, 134, 158, 255), 8)
+        m.shadowed(CX - 120, y, 240, 66, (58, 78, 94, 255), 8)
         for k in range(CX - 120, CX + 120, 24):
             m.box(k, y, 2, 66, (212, 222, 226, 255))
-            m.box(k + 5, y + 6, 3, 52, (128, 172, 194, 255))
+            m.box(k + 5, y + 6, 3, 52, (96, 124, 140, 255))
+        # two panes are smashed in
+        for k in (3, 7):
+            m.box(CX - 118 + k * 24, y + 1, 22, 64, (28, 30, 36, 255))
+            m.poly([(CX - 118 + k * 24, y + 1), (CX - 106 + k * 24, y + 1), (CX - 118 + k * 24, y + 22)], (96, 124, 140, 255))
     # planters, benches, a dry fountain, trolleys
     for x, y in ((180, 290), (180, 410), (680, 290), (680, 410), (60, 350), (800, 350)):
         m.oval(x + 3, y + 5, 30, 30, shade(pave, 0.7))
         m.oval(x, y, 29, 29, INK)
-        m.oval(x, y, 28, 28, (164, 150, 146, 255))
+        m.oval(x, y, 28, 28, (126, 122, 122, 255))
         m.oval(x, y, 23, 23, (96, 72, 56, 255))
         m.tree(x, y - 2, 20)
     for x, y in ((236, 256), (576, 256), (236, 432), (576, 432)):
         m.shadowed(x, y, 48, 12, (156, 104, 62, 255), 4)
         m.box(x, y + 4, 48, 1, (110, 68, 40, 255)); m.box(x, y + 8, 48, 1, (110, 68, 40, 255))
-    for x, y in ((118, 260), (130, 272), (730, 430), (290, 470), (560, 236)):
-        m.box(x - 1, y - 1, 24, 16, INK); m.box(x, y, 22, 14, (196, 204, 212, 255))
+    m.goo(((330, 262, 8), (548, 268, 7), (318, 452, 9), (566, 398, 7), (250, 350, 8), (690, 470, 8)))
+    # abandoned trolleys and what fell out of them
+    for x, y, turn in ((118, 252, 25), (140, 282, -40), (716, 424, 65), (296, 462, 30), (544, 232, -28)):
+        t = Pad(28, 18)
+        t.box(1, 1, 22, 14, (176, 182, 188, 255))
         for k in range(3, 22, 4):
-            m.box(x + k, y + 1, 1, 12, (120, 130, 144, 255))
-        m.box(x + 22, y + 2, 3, 10, (206, 70, 70, 255))
+            t.box(1 + k, 2, 1, 12, (110, 118, 128, 255))
+        t.box(1, 7, 22, 1, (110, 118, 128, 255))
+        t.box(23, 3, 3, 10, (176, 62, 60, 255))
+        im = t.outline().im.rotate(turn, expand=True)
+        sh = Image.new("RGBA", im.size, CLEAR)
+        sh.paste((0, 0, 0, 70), (0, 0), im.getchannel("A").point(lambda v: 255 if v else 0))
+        m.im.alpha_composite(sh, (x + 3, y + 4))
+        m.im.alpha_composite(im, (x, y))
+        for dx, dy, c in ((-10, 6, (206, 150, 64, 255)), (-6, 18, (176, 62, 60, 255)), (32, 22, (72, 116, 148, 255))):
+            m.box(x + dx - 1, y + dy - 1, 9, 8, INK)
+            m.box(x + dx, y + dy, 7, 6, c)
+            m.box(x + dx, y + dy, 7, 1, shade(c, 1.35))
+    # broken glass outside the doors
+    for _ in range(46):
+        x = m.rng.randrange(CX - 110, CX + 110)
+        y = m.rng.choice((m.rng.randrange(188, 204), m.rng.randrange(486, 504)))
+        m.box(x, y, m.rng.randint(2, 4), m.rng.randint(1, 2), m.rng.choice(((186, 208, 216, 255), (150, 176, 188, 255))))
+    m.ground_shadow()
     m.vignette()
     return m.im
 
