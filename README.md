@@ -56,15 +56,6 @@ git pull origin main
 git lfs pull
 ```
 
-If you are working with the latest integrated development version:
-
-```bash
-git fetch origin
-git checkout dev
-git pull origin dev
-git lfs pull
-```
-
 ## Open the project
 
 1. Launch **Godot 4.7**.
