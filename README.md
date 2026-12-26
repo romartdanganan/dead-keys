@@ -4,7 +4,7 @@
 towards your base from every side of the screen. Type the words over them to
 load your gun, then aim and shoot before they tear down the wall.
 
-**[Play it in your browser](https://romart-danganan.vercel.app/dead-keys/)** on a
+**[Play it in your browser](https://www.romartdanganan.com/dead-keys/)** on a
 computer or a phone, with nothing to install.
 
 ![A mission in the suburbs, with words over the zombies and the base in the middle](images/web/suburbs.png)
