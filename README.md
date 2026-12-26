@@ -7,7 +7,7 @@ load your gun, then aim and shoot before they tear down the wall.
 **[Play it in your browser](https://romart-danganan.vercel.app/dead-keys/)** on a
 computer or a phone, with nothing to install.
 
-![A mission in the suburbs, with words over the zombies and the base in the middle](images/web/mission.png)
+![A mission in the suburbs, with words over the zombies and the base in the middle](images/web/suburbs.png)
 
 ## Where it came from
 
@@ -21,7 +21,7 @@ This is my later version, built on the team's game. The typing,
 ammunition, zombies, waves, boss fight, abilities, upgrades, supplies, medals
 and saving are the team's work. What I changed afterwards:
 
-- **Plays in a browser**, with its own on-screen keyboard on phones.
+- **Plays in a browser**, in the page or full screen, with its own on-screen keyboard on phones.
 - **New maps, zombies, base, sound effects and music.**
 - **Clearer screens:** a new mission HUD, drawn icons for every ability, and home
   base screens that also fit a phone.
@@ -256,7 +256,7 @@ under:
 tests/unit/
 ```
 
-There are 308 tests across 33 test scripts, covering the typing,
+There are 313 tests across 34 test scripts, covering the typing,
 ammo, weapon, abilities, projectiles, zombies, spawning, missions, boss fight,
 Endless mode, medals, settings, saving and word lists. Tests that touch save
 files back them up first and restore them afterwards.

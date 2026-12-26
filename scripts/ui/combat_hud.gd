@@ -112,6 +112,13 @@ func _build_top() -> void:
 	pause.custom_minimum_size = Vector2(56, 54)
 	_root.add_child(pause)
 
+	var fill := FullScreenButton.new()
+	fill.icon_only = true
+	fill.theme_type_variation = "QuietButton"
+	fill.focus_mode = Control.FOCUS_NONE
+	fill.custom_minimum_size = Vector2(56, 54)
+	_root.add_child(fill)
+
 
 func _build_bottom() -> void:
 	ammo_panel = UiKit.panel("HudPanel")
@@ -168,6 +175,7 @@ func _lay_out() -> void:
 	_pin(wall_panel, Vector2(0.0 if tall else 0.5, 0), Vector2(12 if tall else 0, 60 if tall else 10))
 	_pin(_corner, Vector2.ZERO, Vector2(16, 6))
 	_pin(_root.get_node("PauseButton"), Vector2(1, 0), Vector2(-14, 10))
+	_pin(_root.get_node("FullScreenButton"), Vector2(1, 0), Vector2(-78, 10))
 	_pin(ammo_panel, Vector2(0, 1), Vector2(14, -floor_gap))
 	_pin(ability_panel, Vector2(1, 1), Vector2(-14, -floor_gap))
 	_pin(_supplies, Vector2(1, 0) if tall else Vector2(0.5, 1), Vector2(-14, 76) if tall else Vector2(0, -floor_gap))

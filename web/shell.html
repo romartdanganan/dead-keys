@@ -9,15 +9,15 @@
 <link rel="icon" type="image/png" href="index.icon.png">
 <link rel="apple-touch-icon" href="index.apple-touch-icon.png">
 <style>
-html, body { margin: 0; height: 100%; background: #1b1720; overflow: hidden; overscroll-behavior: none; }
+html, body { margin: 0; height: 100%; background: #000; overflow: hidden; overscroll-behavior: none; }
 canvas { display: block; width: 100%; height: 100%; touch-action: none; outline: none; -webkit-user-select: none; user-select: none; }
-#loading { position: fixed; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 22px; padding: 24px; box-sizing: border-box; background: #1b1720; color: #fff4dc; font: 600 17px/1.5 ui-monospace, Menlo, Consolas, monospace; text-align: center; transition: opacity .35s; }
+#loading { position: fixed; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 22px; padding: 24px; box-sizing: border-box; background: linear-gradient(#1b1720c0, #1b1720c0), #1b1720 url(index.cover.webp) center / cover; color: #fff4dc; font: 600 17px/1.5 ui-monospace, Menlo, Consolas, monospace; text-align: center; transition: opacity .35s; }
 #loading.done { opacity: 0; pointer-events: none; }
 #keys { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; }
 #keys b { width: 46px; height: 46px; line-height: 46px; font-size: 24px; border-radius: 7px; background: #43363f; color: #8d7f86; box-shadow: 0 6px 0 #2a2128; transition: all .12s; }
 #keys i { width: 14px; }
 #keys b.on { background: #f3efe6; color: #241d28; box-shadow: 0 2px 0 #9c948a; transform: translateY(4px); }
-#message { max-width: 30em; color: #cdbdaa; font-weight: 400; }
+#message { max-width: 30em; color: #fff4dc; font-weight: 400; }
 #message.error { color: #ff9a86; }
 </style>
 </head>
@@ -68,6 +68,11 @@ if (missing.length || !window.DecompressionStream) {
 		fail('The game could not start. Reloading the page usually fixes it.');
 	});
 }
+
+// Escape opens the pause menu in full screen too, holding it still leaves
+document.addEventListener('fullscreenchange', () => {
+	if (document.fullscreenElement && navigator.keyboard && navigator.keyboard.lock) navigator.keyboard.lock(['Escape']).catch(() => {});
+});
 
 // embedded in another page, the keyboard only reaches the game once it is clicked
 document.getElementById('canvas').addEventListener('pointerdown', (event) => event.currentTarget.focus());

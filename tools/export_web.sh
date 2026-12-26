@@ -10,4 +10,6 @@ mkdir -p "$out"
 # web/shell.html unpacks this in the browser
 gzip -9 -n < "$out/index.wasm" > "$out/index.wasm.bin"
 rm "$out/index.wasm"
+# the picture behind the loading message
+cp images/web/cover.webp "$out/index.cover.webp"
 du -sh "$out"

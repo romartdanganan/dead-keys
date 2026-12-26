@@ -15,6 +15,7 @@ func _ready() -> void:
 	content.add_child(resume)
 	content.add_child(UiKit.button("HOW TO PLAY", func() -> void: how_to_play_requested.emit()))
 	content.add_child(UiKit.button("SETTINGS", func() -> void: settings_requested.emit()))
+	content.add_child(FullScreenButton.new())
 	content.add_child(UiKit.button("LEAVE", func() -> void: return_home_requested.emit(), "Quiet"))
 	focus_later(resume)
 

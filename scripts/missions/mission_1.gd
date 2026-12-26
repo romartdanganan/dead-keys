@@ -219,7 +219,7 @@ func _lay_out() -> void:
 		home.y += (keyboard - top) / 2.0
 		half.y = (screen.y - keyboard - top) / 2.0
 	camera.set_home(home)
-	zombie_manager.arena_half_size = half
+	zombie_manager.resize_arena(half)
 	word_tags.top_margin = top
 	word_tags.bottom_margin = keyboard + (90.0 if Device.portrait else 8.0)
 	_update_turn_screen()

@@ -11,7 +11,9 @@ signal wave_started(wave_number: int, is_final_wave: bool)
 @export var wall_target: Node2D
 @export_range(90.0, 120.0, 1.0) var wall_contact_radius: float = 105.0
 
-const SPAWN_MARGIN: float = 60.0
+const SPAWN_MARGIN: float = 100.0
+# half the width of the screen the pacing was tuned on. every other window size keeps that time
+const REFERENCE_HALF_WIDTH: float = 640.0
 # overall pace for wave zombies, below 1.0 slows every one of them down
 const ZOMBIE_PACE: float = 1.0
 # side only spawns stay close to horizontal, so the boss walks in where everyone can see it
@@ -130,7 +132,7 @@ func _wait_for_all_zombies_to_clear() -> void:
 	while _running and is_inside_tree() and not active_zombies.is_empty():
 		await get_tree().process_frame
 
-func _spawn_zombie(type: EnemyTypeDef, side_only: bool = false, allowed_buckets: Array[int] = []) -> void:
+func _spawn_zombie(type: EnemyTypeDef, side_only: bool = false, allowed_buckets: Array[int] = [], angle: float = NAN) -> void:
 	if wall_target == null:
 		push_warning("ZombieManager: no wall/base target assigned")
 		return
@@ -140,9 +142,9 @@ func _spawn_zombie(type: EnemyTypeDef, side_only: bool = false, allowed_buckets:
 	
 	# spawns just past the screen edge instead of on a circle around the corners,
 	# so top and bottom zombies no longer walk ~15s off screen before showing up
-	var viewport_half_size: Vector2 = get_half_size()
-	var spawn_angle := pick_spawn_angle(side_only)
-	zombie.global_position = spawn_position(wall_target.global_position, viewport_half_size, spawn_angle, SPAWN_MARGIN)
+	var half_size: Vector2 = get_half_size()
+	var spawn_angle := pick_spawn_angle(side_only) if is_nan(angle) else angle
+	zombie.global_position = spawn_position(wall_target.global_position, half_size, spawn_angle, SPAWN_MARGIN)
 	
 	zombie.is_pooled = true
 	
@@ -155,8 +157,9 @@ func _spawn_zombie(type: EnemyTypeDef, side_only: bool = false, allowed_buckets:
 	zombie.setup(type, wall_target, wall_contact_radius)
 	# big ones start further out so they never pop into view
 	var extra := maxf(zombie.get_art_size().x / 2.0 - SPAWN_MARGIN, 0.0)
-	zombie.global_position = spawn_position(wall_target.global_position, viewport_half_size, spawn_angle, SPAWN_MARGIN + extra)
-	zombie.travel_scale = travel_scale_for(zombie.global_position, wall_target.global_position, wall_contact_radius, viewport_half_size)
+	zombie.global_position = spawn_position(wall_target.global_position, half_size, spawn_angle, SPAWN_MARGIN + extra)
+	# the zombie's own stopping distance, big ones reach the wall from further out
+	zombie.travel_scale = travel_scale_for(zombie.global_position, wall_target.global_position, zombie.wall_contact_radius)
 	zombie.allowed_buckets = allowed_buckets
 	active_zombies.append(zombie)
 	zombie_spawned.emit(zombie)
@@ -173,11 +176,35 @@ func spawn_extra(type: EnemyTypeDef, at: Vector2, allowed_buckets: Array[int] = 
 	return zombie
 
 
+# call when the window changes shape. zombies already walking move with the screen edge,
+# so each one still reaches the wall at the moment it would have before
+func resize_arena(half_size: Vector2) -> void:
+	var old_half_size := get_half_size()
+	arena_half_size = half_size
+	if wall_target == null or old_half_size.is_equal_approx(half_size):
+		return
+	var centre := wall_target.global_position
+	for zombie in active_zombies:
+		if not is_instance_valid(zombie) or zombie.current_state == Zombie.State.DEAD:
+			continue
+		var offset := zombie.global_position - centre
+		var left_to_walk := offset.length() - zombie.wall_contact_radius
+		if left_to_walk <= 0.0:
+			continue
+		var old_walk := _walk_length(old_half_size, offset.angle(), zombie.wall_contact_radius)
+		var stretch := _walk_length(half_size, offset.angle(), zombie.wall_contact_radius) / old_walk
+		zombie.global_position = centre + offset.normalized() * (zombie.wall_contact_radius + left_to_walk * stretch)
+		zombie.travel_scale *= stretch
+
+
+static func _walk_length(half_size: Vector2, angle: float, contact_radius: float) -> float:
+	return maxf(spawn_position(Vector2.ZERO, half_size, angle, SPAWN_MARGIN).length() - contact_radius, 1.0)
+
+
 # every wave zombie reaches the ring in the time a side zombie took to reach the base before the ring
-# so top, bottom and corner spawns are as fair as side ones, and pacing matches the old game
-static func travel_scale_for(spawn_at: Vector2, centre: Vector2, contact_radius: float, half_size: Vector2) -> float:
-	# a narrow phone screen still gives the same time to type as a wide one
-	var reference_walk: float = maxf(half_size.x, 640.0) + SPAWN_MARGIN - Zombie.WALL_CONTACT_DISTANCE
+# so top, bottom and corner spawns are as fair as side ones on any screen, and pacing matches the old game
+static func travel_scale_for(spawn_at: Vector2, centre: Vector2, contact_radius: float) -> float:
+	var reference_walk: float = REFERENCE_HALF_WIDTH + SPAWN_MARGIN - Zombie.WALL_CONTACT_DISTANCE
 	var walk_to_ring: float = maxf(spawn_at.distance_to(centre) - contact_radius, 1.0)
 	return walk_to_ring / reference_walk * ZOMBIE_PACE
 

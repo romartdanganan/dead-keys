@@ -70,6 +70,9 @@ func _ready() -> void:
 # an upright phone has no room for three columns, so they stack: rooms, missions, details
 func _lay_out() -> void:
 	var tall := Device.portrait
+	var fill: FullScreenButton = $MainMargin/MainLayout/TopBar/FullScreenButton
+	fill.icon_only = tall
+	fill.custom_minimum_size.x = 64.0 if tall else 170.0
 	var hub: BoxContainer = $MainMargin/MainLayout/HubContent
 	hub.vertical = tall
 	hub.add_theme_constant_override("separation", 14 if tall else 80)

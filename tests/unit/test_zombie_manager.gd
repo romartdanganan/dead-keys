@@ -120,8 +120,7 @@ func test_grouped_entries_count_as_one_displayed_wave() -> void:
 
 # seconds a zombie of this speed needs to reach the ring from a spawn point
 func _seconds_to_ring(spawn_at: Vector2, speed: float) -> float:
-	var half := Vector2(640, 360)
-	var scale := ZombieManager.travel_scale_for(spawn_at, wall.global_position, manager.wall_contact_radius, half)
+	var scale := ZombieManager.travel_scale_for(spawn_at, wall.global_position, manager.wall_contact_radius)
 	return (spawn_at.distance_to(wall.global_position) - manager.wall_contact_radius) / (speed * scale)
 
 
@@ -151,7 +150,7 @@ func test_a_bigger_ring_does_not_change_arrival_time() -> void:
 func test_wave_zombies_get_their_travel_scale_and_extras_do_not() -> void:
 	manager._spawn_zombie(WALKER_TYPE)
 	var wave_zombie: Zombie = manager.active_zombies.back()
-	var expected := ZombieManager.travel_scale_for(wave_zombie.global_position, wall.global_position, manager.wall_contact_radius, manager.get_viewport_rect().size * 0.5)
+	var expected := ZombieManager.travel_scale_for(wave_zombie.global_position, wall.global_position, manager.wall_contact_radius)
 	assert_almost_eq(wave_zombie.travel_scale, expected, 0.0001)
 	var extra := manager.spawn_extra(WALKER_TYPE, Vector2(500, 360))
 	assert_eq(extra.travel_scale, 1.0)
@@ -166,3 +165,50 @@ func test_travel_scale_stacks_with_the_zombie_speed_setting() -> void:
 	SettingsState.zombie_speed_index = 1
 	assert_almost_eq(zombie.get_movement_speed(), WALKER_TYPE.speed * 0.5 * SettingsState.ZOMBIE_SPEED_MULTIPLIERS[1], 0.001)
 	SettingsState.zombie_speed_index = saved
+
+
+const TANK_TYPE: EnemyTypeDef = preload("res://resources/enemies/tank.tres")
+const BRUTE_TYPE: EnemyTypeDef = preload("res://resources/enemies/brute.tres")
+# laptop, laptop with browser bars showing, square, ultrawide and an upright phone
+const ARENAS: Array[Vector2] = [Vector2(640, 360), Vector2(786, 360), Vector2(640, 640), Vector2(853, 360), Vector2(310, 430)]
+const DIRECTIONS: Array[float] = [0.0, PI * 0.25, PI * 0.5, PI * 0.75, PI, PI * 1.25, PI * 1.5, PI * 1.75]
+
+
+func _seconds_left(zombie: Zombie) -> float:
+	var walk := zombie.global_position.distance_to(wall.global_position) - zombie.wall_contact_radius
+	return walk / (zombie.enemy_type.speed * zombie.travel_scale)
+
+
+# the big ones stop further out, that has to count too
+func test_every_type_arrives_together_from_every_side_on_every_screen() -> void:
+	for type: EnemyTypeDef in [WALKER_TYPE, BRUTE_TYPE, TANK_TYPE]:
+		var expected := (640.0 + ZombieManager.SPAWN_MARGIN - Zombie.WALL_CONTACT_DISTANCE) / type.speed
+		for arena in ARENAS:
+			manager.arena_half_size = arena
+			for angle in DIRECTIONS:
+				manager._spawn_zombie(type, false, [] as Array[int], angle)
+				assert_almost_eq(_seconds_left(manager.active_zombies.back()), expected, 0.01, "%s at %s on %s" % [type.display_name, angle, arena])
+
+
+# going full screen or turning the phone halfway through a wave
+func test_a_new_window_size_keeps_everyone_on_time() -> void:
+	manager.arena_half_size = Vector2(640, 360)
+	for angle in DIRECTIONS:
+		manager._spawn_zombie(TANK_TYPE, false, [] as Array[int], angle)
+	for zombie in manager.active_zombies:
+		zombie.global_position = zombie.global_position.lerp(wall.global_position, 0.3)
+	var before := manager.active_zombies.map(_seconds_left)
+	for arena in ARENAS:
+		manager.resize_arena(arena)
+		for i in before.size():
+			assert_almost_eq(_seconds_left(manager.active_zombies[i]), before[i], 0.01)
+
+
+func test_a_new_window_size_leaves_zombies_at_the_wall_alone() -> void:
+	manager.arena_half_size = Vector2(640, 360)
+	manager._spawn_zombie(WALKER_TYPE)
+	var zombie: Zombie = manager.active_zombies.back()
+	zombie.global_position = wall.global_position + Vector2.LEFT * zombie.wall_contact_radius
+	var spot := zombie.global_position
+	manager.resize_arena(Vector2(310, 430))
+	assert_eq(zombie.global_position, spot)

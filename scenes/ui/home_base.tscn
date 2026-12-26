@@ -1,5 +1,6 @@
 [gd_scene format=3 uid="uid://c722iqq3v14iy"]
 
+[ext_resource type="Script" path="res://scripts/ui/full_screen_button.gd" id="full_screen_button"]
 [ext_resource type="Script" uid="uid://dwgmuxj6ali8m" path="res://scripts/ui/home_base.gd" id="1_xlecv"]
 [ext_resource type="PackedScene" uid="uid://k1bityq7o6hv" path="res://scenes/ui/mission_card.tscn" id="4_nywag"]
 [ext_resource type="Texture2D" uid="uid://bv4k4fje45jcc" path="res://assets/ui/home_base_background.png" id="5_bgimg"]
@@ -128,6 +129,15 @@ text = "GOLD: 0"
 [node name="TopSpacer" type="Control" parent="MainMargin/MainLayout/TopBar" unique_id=1808942069]
 layout_mode = 2
 size_flags_horizontal = 3
+
+[node name="FullScreenButton" type="Button" parent="MainMargin/MainLayout/TopBar"]
+custom_minimum_size = Vector2(170, 60)
+layout_mode = 2
+theme_override_colors/font_color = Color(1, 1, 1, 1)
+theme_override_colors/font_disabled_color = Color(1, 1, 1, 0.6)
+theme_override_font_sizes/font_size = 26
+text = "FULL SCREEN"
+script = ExtResource("full_screen_button")
 
 [node name="SettingsButton" type="Button" parent="MainMargin/MainLayout/TopBar" unique_id=1344751636]
 custom_minimum_size = Vector2(150, 60)

@@ -41,6 +41,9 @@ func _refresh() -> void:
 	var window := get_window()
 	portrait = window.size.y > window.size.x * 1.05
 	window.content_scale_size = TALL if portrait else WIDE
+	# a wide window always shows the whole 1280x720 game, with bars if its shape differs.
+	# phones differ too much in height for that, their layouts stretch instead
+	window.content_scale_aspect = Window.CONTENT_SCALE_ASPECT_EXPAND if portrait else Window.CONTENT_SCALE_ASPECT_KEEP
 	layout_changed.emit()
 
 
@@ -54,3 +57,20 @@ func should_turn_upright() -> bool:
 
 func is_web() -> bool:
 	return OS.has_feature("web")
+
+
+# only asked in a browser, the desktop game has this in its settings
+func can_fill_screen() -> bool:
+	if not is_web():
+		return false
+	var page := JavaScriptBridge.get_interface("document")
+	return page != null and page.fullscreenEnabled == true
+
+
+func fills_screen() -> bool:
+	return DisplayServer.window_get_mode() == DisplayServer.WINDOW_MODE_FULLSCREEN
+
+
+# not saved, a browser refuses to start in full screen
+func fill_screen(on: bool) -> void:
+	DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_FULLSCREEN if on else DisplayServer.WINDOW_MODE_WINDOWED)
