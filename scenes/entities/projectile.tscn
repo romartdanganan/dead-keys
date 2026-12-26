@@ -1,6 +1,7 @@
 [gd_scene format=3 uid="uid://c1vn4ejy744uy"]
 
 [ext_resource type="Script" uid="uid://cer2d4b0offdc" path="res://scripts/entities/projectile.gd" id="1_2lp3u"]
+[ext_resource type="Texture2D" path="res://assets/art/base/bullet.png" id="2_bullet"]
 
 [sub_resource type="RectangleShape2D" id="RectangleShape2D_rac5k"]
 size = Vector2(16, 6)
@@ -10,8 +11,10 @@ collision_layer = 2
 collision_mask = 4
 script = ExtResource("1_2lp3u")
 
-[node name="ProjectileVisual" type="Polygon2D" parent="." unique_id=435261880]
-polygon = PackedVector2Array(-8, -3, 8, -3, 8, 3, -8, 3)
+[node name="ProjectileVisual" type="Sprite2D" parent="." unique_id=435261880]
+texture_filter = 1
+scale = Vector2(2, 2)
+texture = ExtResource("2_bullet")
 
 [node name="CollisionShape2D" type="CollisionShape2D" parent="." unique_id=659284844]
 shape = SubResource("RectangleShape2D_rac5k")

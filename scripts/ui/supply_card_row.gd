@@ -15,7 +15,6 @@ signal buy_pressed(supply_id: String)
 
 
 func _ready() -> void:
-	buy_button.pressed.connect(_on_buy_pressed)
 	refresh()
 
 
@@ -31,7 +30,6 @@ func refresh(selected_slot_occupied: bool = false) -> void:
 	tooltip_text = supply.description
 	cost_label.text = "%d GOLD" % supply.cost
 
-	# keeps icon.svg placeholder if supply_id has no drawn crate yet
 	var texture := SupplyTextures.get_texture(supply_id)
 	if texture != null:
 		icon_rect.texture = texture

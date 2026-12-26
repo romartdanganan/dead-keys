@@ -191,7 +191,7 @@ func test_roar_pushes_a_tank_at_the_ring_to_a_safe_distance() -> void:
 	assert_eq(tank.current_state, Zombie.State.APPROACH)
 	# one physics step longer than the slide finishes the whole knockback
 	tank._physics_process(Zombie.KNOCKBACK_DURATION + 0.01)
-	assert_almost_eq(_distance_to_base(tank), manager.wall_contact_radius + BossFight.SAFE_DISTANCE_PAST_RING, 0.5)
+	assert_almost_eq(_distance_to_base(tank), tank.wall_contact_radius + BossFight.SAFE_DISTANCE_PAST_RING, 0.5)
 
 
 func test_roar_leaves_a_far_away_tank_where_it_is() -> void:
@@ -222,3 +222,28 @@ func test_helpers_spawn_further_from_the_base_than_the_tank() -> void:
 	assert_eq(helpers.size(), BossFight.SUMMON_COUNT)
 	for helper: Zombie in helpers:
 		assert_gt(_distance_to_base(helper), landing)
+
+
+func test_armour_only_comes_off_in_phase_3() -> void:
+	var tank := _spawn_tank()
+	_damage_to(tank, 0.6)
+	assert_eq(tank.zombie_sprite.texture, TANK_TYPE.sheet)
+	_damage_to(tank, 0.3)
+	assert_eq(tank.zombie_sprite.texture, BossFight.CRACKED_SHEET)
+
+
+# pooled zombies are reused, the next one must not inherit the broken armour
+func test_cracked_art_is_not_kept_by_a_reused_zombie() -> void:
+	var tank := _spawn_tank()
+	_damage_to(tank, 0.3)
+	_damage_to(tank, 0.1)
+	tank.setup(WALKER_TYPE, wall)
+	assert_eq(tank.zombie_sprite.texture, WALKER_TYPE.sheet)
+
+
+func test_finale_tells_the_mission_to_clear_the_screen() -> void:
+	watch_signals(fight)
+	fight.ends_mission = true
+	var tank := _spawn_tank()
+	tank.take_damage(tank.health + 1.0)
+	assert_signal_emitted(fight, "finale_started")

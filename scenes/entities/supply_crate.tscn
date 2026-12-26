@@ -14,11 +14,11 @@ texture = ExtResource("2_icon")
 [node name="WordLabel" type="RichTextLabel" parent="."]
 z_index = 100
 offset_left = -110.0
-offset_top = -105.0
+offset_top = -111.0
 offset_right = 110.0
 offset_bottom = -70.0
 mouse_filter = 2
-theme_override_font_sizes/normal_font_size = 22
+theme_override_font_sizes/normal_font_size = 28
 bbcode_enabled = true
 fit_content = true
 horizontal_alignment = 1

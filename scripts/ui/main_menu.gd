@@ -8,29 +8,66 @@ var how_to_play_overlay: Node = null
 
 const ENDLESS_SCENE_PATH := "res://scenes/missions/endless.tscn"
 
-func _ready() -> void:
-	Audio.play("main_music")
+# the size the background was drawn at, the hands are placed on that picture
+const PICTURE_SIZE := Vector2(1280, 720)
 
-func _input(event):
-	if event is InputEventMouseButton:
-		if event.button_index == MOUSE_BUTTON_LEFT and event.pressed:
-			if get_viewport().gui_get_hovered_control() is Button:
-				Audio.play("click")
-			else:
-				Audio.play("thud")
+@onready var _hands: Array[TextureRect] = [$ZombieHand1, $ZombieHand2, $ZombieHand3]
+@onready var _left_menu: VBoxContainer = $MainMargin/MainLayout/LeftMenu
+# where each hand sits on the picture, read from the scene before anything moves
+var _hand_spots: Array[Rect2] = []
+
+
+var _time: float = 0.0
+
+
+func _ready() -> void:
+	Audio.switch_music("main_music")
+	# a browser tab has nothing to quit to
+	$"MainMargin/MainLayout/LeftMenu/ButtonPanel/ButtonMargin/ButtonList/QuitButton".visible = not Device.is_web()
+	for hand in _hands:
+		_hand_spots.append(Rect2(PICTURE_SIZE + Vector2(hand.offset_left, hand.offset_top), Vector2(hand.offset_right - hand.offset_left, hand.offset_bottom - hand.offset_top)))
+	Device.layout_changed.connect(_lay_out)
+	resized.connect(_lay_out)
+	_lay_out()
+
+
+func _lay_out() -> void:
+	# the picture grows to cover the window, so the hands move with it and stay clear of the fence
+	var zoom := maxf(size.x / PICTURE_SIZE.x, size.y / PICTURE_SIZE.y)
+	var corner := (size - PICTURE_SIZE * zoom) / 2.0
+	for i in _hands.size():
+		_hands[i].set_anchors_preset(Control.PRESET_TOP_LEFT)
+		_hands[i].position = corner + _hand_spots[i].position * zoom
+		_hands[i].size = _hand_spots[i].size * zoom
+		# they sway from the wrist, where they come out of the ground
+		_hands[i].pivot_offset = _hands[i].size * Vector2(0.5, 1.0)
+	# upright phones get the same menu across the whole width
+	_left_menu.size_flags_horizontal = Control.SIZE_EXPAND_FILL if Device.portrait else Control.SIZE_FILL
+	$MainMargin/MainLayout/RightSpacer.visible = not Device.portrait
+	$MainMargin.add_theme_constant_override("margin_left", 60 if Device.portrait else 20)
+
+
+# each hand sways at its own pace
+func _process(delta: float) -> void:
+	_time += delta
+	for i in _hands.size():
+		_hands[i].rotation = sin(_time * (1.3 + 0.35 * i) + i * 2.0) * 0.09
+
+
+func _input(event: InputEvent) -> void:
+	if event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT and event.pressed:
+		if get_viewport().gui_get_hovered_control() is Button:
+			Audio.play("click")
 
 func _on_start_button_pressed() -> void:
 	get_tree().change_scene_to_file("res://scenes/ui/home_base.tscn")
 
 
 func _on_endless_button_pressed() -> void:
-	Audio.clear_music()
-	Audio.play("play_music")
 	get_tree().change_scene_to_file(ENDLESS_SCENE_PATH)
 
 
 func _on_quit_button_pressed() -> void:
-	#Audio.play("click")
 	get_tree().quit()
 
 

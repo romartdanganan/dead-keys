@@ -7,7 +7,7 @@ const SupplyTextures := preload("res://scripts/resources/supply_textures.gd")
 signal slot_pressed(slot_index: int)
 
 const COLOUR_SELECTED := Color(0.35, 0.85, 0.35)
-const COLOUR_UNSELECTED := Color(0.55, 0.55, 0.55)
+const COLOUR_UNSELECTED := Color(0.66, 0.52, 0.4)
 const COLOUR_SELL_HOVER := Color(0.85, 0.35, 0.35)
 
 @export var slot_index: int = 0
@@ -49,7 +49,7 @@ func refresh(is_selected: bool) -> void:
 		# restore placeholder so the sold crate icon doesn't stay visible (#47)
 		icon_rect.texture = _default_texture
 		icon_rect.modulate.a = 0.3
-		name_label.text = "CLICK TO SELECT"
+		name_label.text = "TAP TO SELECT" if Device.touch else "CLICK TO SELECT"
 		hint_label.text = ""
 		card_style.border_color = COLOUR_SELECTED if is_selected else COLOUR_UNSELECTED
 		return
@@ -57,20 +57,20 @@ func refresh(is_selected: bool) -> void:
 	icon_rect.modulate.a = 1.0
 	var supply := SupplyCatalog.get_supply(supply_id)
 
-	# keeps icon.svg placeholder if supply_id has no drawn crate yet
+	# a supply without a drawn crate keeps the empty slot
 	var texture := SupplyTextures.get_texture(supply_id)
 	if texture != null:
 		icon_rect.texture = texture
 
 	# hovering an occupied slot previews the sell price instead of the
 	# equipped supply, clicking then sells and refunds it
-	if is_hovering:
+	if is_hovering and not Device.touch:
 		name_label.text = "SELL FOR"
 		hint_label.text = "%d GOLD?" % supply.get("cost", 0)
 		card_style.border_color = COLOUR_SELL_HOVER
 	else:
 		name_label.text = supply.get("display_name", "")
-		hint_label.text = "(HOVER TO SELL)"
+		hint_label.text = "(TAP TO SELL)" if Device.touch else "(HOVER TO SELL)"
 		card_style.border_color = COLOUR_SELECTED if is_selected else COLOUR_UNSELECTED
 
 

@@ -26,10 +26,13 @@ var fullscreen: bool = false
 var resolution_index: int = 0
 
 # accessibility tab for slower typists, index 0 is normal zombie speed
-const ZOMBIE_SPEED_MULTIPLIERS: Array[float] = [1.0, 0.85, 0.7, 0.55]
+# the last two are for fast typists
+const ZOMBIE_SPEED_MULTIPLIERS: Array[float] = [1.0, 0.85, 0.7, 0.4, 1.35, 1.75]
+# same order as the speeds, fast zombies never hit harder
+const WALL_DAMAGE_MULTIPLIERS: Array[float] = [1.0, 0.75, 0.5, 0.1, 1.0, 1.0]
 const CRATE_TIMER_MULTIPLIER: float = 1.5
-const WORD_FONT_SIZE: int = 22
-const LARGE_WORD_FONT_SIZE: int = 30
+const WORD_FONT_SIZE: int = 28
+const LARGE_WORD_FONT_SIZE: int = 38
 
 var zombie_speed_index: int = 0
 var longer_crate_timer: bool = false
@@ -106,6 +109,16 @@ func set_zombie_speed_index(index: int) -> void:
 # zombie.gd multiplies its movement speed by this every frame
 func get_zombie_speed_multiplier() -> float:
 	return ZOMBIE_SPEED_MULTIPLIERS[clampi(zombie_speed_index, 0, ZOMBIE_SPEED_MULTIPLIERS.size() - 1)]
+
+
+# waves also arrive sooner for fast typists and later for slow ones
+func get_spawn_pace() -> float:
+	return maxf(get_zombie_speed_multiplier(), 0.5)
+
+
+# slowed zombies hit the wall more softly too, or the tank still beats a slow typist
+func get_wall_damage_multiplier() -> float:
+	return WALL_DAMAGE_MULTIPLIERS[clampi(zombie_speed_index, 0, WALL_DAMAGE_MULTIPLIERS.size() - 1)]
 
 
 func set_longer_crate_timer(value: bool) -> void:

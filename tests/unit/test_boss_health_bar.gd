@@ -50,7 +50,7 @@ func test_bar_is_hidden_until_a_boss_spawns() -> void:
 func test_boss_spawn_shows_its_name_and_full_health() -> void:
 	_spawn(TANK_TYPE)
 	assert_true(boss_bar.panel.visible)
-	assert_eq(boss_bar.name_label.text, "TANK")
+	assert_eq(boss_bar.name_label.text, "THE TANK")
 	assert_eq(boss_bar.bar.max_value, TANK_TYPE.health)
 	assert_eq(boss_bar.bar.value, TANK_TYPE.health)
 

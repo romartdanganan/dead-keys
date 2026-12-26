@@ -1,275 +1,156 @@
 class_name SettingsMenu
-extends CanvasLayer
+extends Overlay
+
+# every option in one list. SettingsState saves each change the moment it is made
 
 signal closed
 
-@onready var master_slider: HSlider = %MasterSlider
-@onready var music_slider: HSlider = %MusicSlider
-@onready var sfx_slider: HSlider = %SFXSlider
-@onready var master_value_label: Label = %MasterValueLabel
-@onready var music_value_label: Label = %MusicValueLabel
-@onready var sfx_value_label: Label = %SFXValueLabel
-@onready var mistake_toggle: CheckButton = %MistakeSystemToggle
-@onready var reduce_flashing_toggle: CheckButton = %ReduceFlashingToggle
-@onready var zombie_speed_option: OptionButton = %ZombieSpeedOption
-@onready var longer_crate_timer_toggle: CheckButton = %LongerCrateTimerToggle
-@onready var large_word_text_toggle: CheckButton = %LargeWordTextToggle
-@onready var hold_to_fire_toggle: CheckButton = %HoldToFireToggle
-@onready var reduce_screen_shake_toggle: CheckButton = %ReduceScreenShakeToggle
-@onready var window_mode_option: OptionButton = %WindowModeOption
-@onready var resolution_option: OptionButton = %ResolutionOption
-@onready var fire_button: Button = %FireButton
-@onready var ability_button: Button = %AbilityButton
-@onready var supply_button_1: Button = %Supply1Button
-@onready var supply_button_2: Button = %Supply2Button
-@onready var supply_button_3: Button = %Supply3Button
+# the action waiting for a new key or button, empty when not rebinding
+var _listening: String = ""
+var _bind_buttons: Dictionary = {}
 
-# -1 = not listening. 10 = fire slot, 11 = ability slot, 0/1/2 = supply slots
-var _listening_slot: int = -1
-const FIRE_SLOT := 10
-const ABILITY_SLOT := 11
-
-const BLOCKED_UNICODE_START := 97
-const BLOCKED_UNICODE_END   := 122
-
-var _all_bind_buttons: Array[Button]
-var supply_buttons: Array[Button]
+# order shown to the player and the matching place in ZOMBIE_SPEED_MULTIPLIERS
+const PACE_NAMES: Array[String] = ["VERY SLOW", "SLOW", "RELAXED", "NORMAL", "FAST", "VERY FAST"]
+const PACE_INDEXES: Array[int] = [3, 2, 1, 0, 4, 5]
 
 
 func _ready() -> void:
-	supply_buttons = [supply_button_1, supply_button_2, supply_button_3]
-	_all_bind_buttons = [fire_button, ability_button, supply_button_1, supply_button_2, supply_button_3]
-	master_slider.set_value_no_signal(SettingsState.master_volume)
-	music_slider.set_value_no_signal(SettingsState.music_volume)
-	sfx_slider.set_value_no_signal(SettingsState.sfx_volume)
-	mistake_toggle.set_pressed_no_signal(SettingsState.mistake_system_enabled)
-	reduce_flashing_toggle.set_pressed_no_signal(SettingsState.reduce_flashing)
-	longer_crate_timer_toggle.set_pressed_no_signal(SettingsState.longer_crate_timer)
-	large_word_text_toggle.set_pressed_no_signal(SettingsState.large_word_text)
-	hold_to_fire_toggle.set_pressed_no_signal(SettingsState.hold_to_fire)
-	reduce_screen_shake_toggle.set_pressed_no_signal(SettingsState.reduce_screen_shake)
-	_update_volume_labels()
-	_populate_display_options()
-	_populate_zombie_speed_options()
-	_refresh_bind_buttons()
+	build(760, "SETTINGS")
+	_heading("PLAYING")
+	_choice("Zombie speed", "Pick what suits your typing. It never affects medals.", PACE_NAMES, PACE_INDEXES.find(SettingsState.zombie_speed_index), func(i: int) -> void: SettingsState.set_zombie_speed_index(PACE_INDEXES[i]))
+	_toggle("Mistake penalties", "Wrong letters cost bullets and can jam the gun.", SettingsState.mistake_system_enabled, SettingsState.set_mistake_system_enabled)
+	_heading("SOUND")
+	_slider("Everything", SettingsState.master_volume, SettingsState.set_master_volume)
+	_slider("Music", SettingsState.music_volume, SettingsState.set_music_volume)
+	_slider("Effects", SettingsState.sfx_volume, SettingsState.set_sfx_volume)
+	_heading("COMFORT")
+	_toggle("Large words", "", SettingsState.large_word_text, SettingsState.set_large_word_text)
+	_toggle("Less flashing", "", SettingsState.reduce_flashing, SettingsState.set_reduce_flashing)
+	_toggle("Less screen shake", "", SettingsState.reduce_screen_shake, SettingsState.set_reduce_screen_shake)
+	_toggle("Longer crate timer", "Supply crates wait 12 seconds instead of 8.", SettingsState.longer_crate_timer, SettingsState.set_longer_crate_timer)
+	if not Device.touch:
+		_heading("CONTROLS")
+		_toggle("Hold to fire", "Keep the button down to keep shooting.", SettingsState.hold_to_fire, SettingsState.set_hold_to_fire)
+		_bind("Fire", "fire")
+		_bind("Ability", "use_ability")
+		for i in 3:
+			_bind("Supply %d" % (i + 1), SettingsState.SUPPLY_ACTIONS[i])
+	# a browser tab sizes the game itself
+	if not Device.is_web():
+		_heading("WINDOW")
+		_toggle("Fullscreen", "", SettingsState.fullscreen, SettingsState.set_fullscreen)
+		var sizes: Array[String] = []
+		for size in SettingsState.RESOLUTIONS:
+			sizes.append("%d x %d" % [size.x, size.y])
+		_choice("Window size", "", sizes, SettingsState.resolution_index, SettingsState.set_resolution_index)
+	var back := UiKit.button("DONE", func() -> void: closed.emit(), "Go")
+	add_footer(back)
 
 
-# rebind capture lives in _input since it runs before the GUI, clicks landing
-# on a button or panel never reach _unhandled_input
+func _heading(text: String) -> void:
+	content.add_child(UiKit.label(text, 30, UiKit.GOLD))
+
+
+# name and hint on the left, the control on the right
+func _row(title: String, hint: String, control: Control) -> void:
+	var row := UiKit.box(false, 16)
+	var words := UiKit.box(true, 0)
+	words.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	words.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	words.add_child(UiKit.paragraph(title, 28, UiKit.CREAM))
+	if not hint.is_empty():
+		words.add_child(UiKit.paragraph(hint, 22))
+	row.add_child(words)
+	control.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	row.add_child(control)
+	content.add_child(row)
+
+
+func _toggle(title: String, hint: String, value: bool, changed: Callable) -> void:
+	var button := Button.new()
+	button.toggle_mode = true
+	button.custom_minimum_size = Vector2(110, 0)
+	var show_state := func(on: bool) -> void:
+		button.text = "ON" if on else "OFF"
+		button.theme_type_variation = "GoButton" if on else "QuietButton"
+	button.button_pressed = value
+	show_state.call(value)
+	button.toggled.connect(func(on: bool) -> void:
+		Audio.play("click")
+		show_state.call(on)
+		changed.call(on))
+	_row(title, hint, button)
+
+
+func _choice(title: String, hint: String, names: Array[String], selected: int, changed: Callable) -> void:
+	var options := OptionButton.new()
+	for text in names:
+		options.add_item(text)
+	options.select(maxi(selected, 0))
+	options.item_selected.connect(func(index: int) -> void:
+		Audio.play("click")
+		changed.call(index))
+	_row(title, hint, options)
+
+
+func _slider(title: String, value: float, changed: Callable) -> void:
+	var slider := HSlider.new()
+	slider.max_value = 1.0
+	slider.step = 0.05
+	slider.value = value
+	slider.custom_minimum_size = Vector2(230, 44)
+	slider.value_changed.connect(changed)
+	_row(title, "", slider)
+
+
+func _bind(title: String, action: String) -> void:
+	var button := UiKit.button(SettingsState.get_binding_label(action).to_upper(), func() -> void: _listen(action), "Quiet", 26)
+	button.custom_minimum_size = Vector2(230, 0)
+	_bind_buttons[action] = button
+	_row(title, "", button)
+
+
+func _listen(action: String) -> void:
+	_stop_listening()
+	_listening = action
+	_bind_buttons[action].text = "PRESS A KEY"
+	_bind_buttons[action].release_focus()
+
+
+func _stop_listening() -> void:
+	_listening = ""
+	for action: String in _bind_buttons:
+		_bind_buttons[action].text = SettingsState.get_binding_label(action).to_upper()
+
+
+# rebind capture lives in _input since it runs before the buttons see the click
 func _input(event: InputEvent) -> void:
-	if _listening_slot == -1:
+	if _listening.is_empty():
 		return
-
-	var is_key: bool = event is InputEventKey and event.pressed and not event.echo
-	var is_mouse: bool = event is InputEventMouseButton and event.pressed
-
-	if is_key and event.physical_keycode == KEY_ESCAPE:
-		_cancel_listen()
-	elif is_key or is_mouse:
-		_try_apply_binding(event)
-
-	# swallow everything while listening, including releases and motion
+	if event is InputEventKey and event.pressed and not event.echo:
+		if event.physical_keycode == KEY_ESCAPE:
+			_stop_listening()
+		elif event.physical_keycode >= KEY_A and event.physical_keycode <= KEY_Z:
+			# letters are for typing
+			_bind_buttons[_listening].text = "NOT A LETTER"
+		else:
+			_finish_binding(SettingsState._bind_key(_listening, event.physical_keycode))
+	elif event is InputEventMouseButton and event.pressed:
+		if _listening in SettingsState.POINTER_ACTIONS:
+			_finish_binding(SettingsState._bind_mouse(_listening, event.button_index))
+		else:
+			_bind_buttons[_listening].text = "KEYS ONLY"
 	get_viewport().set_input_as_handled()
+
+
+func _finish_binding(worked: bool) -> void:
+	if worked:
+		_stop_listening()
+	else:
+		_bind_buttons[_listening].text = "ALREADY USED"
 
 
 func _unhandled_input(event: InputEvent) -> void:
 	if event.is_action_pressed("ui_cancel"):
-		Audio.play("click")
 		closed.emit()
 		get_viewport().set_input_as_handled()
-
-
-func _populate_display_options() -> void:
-	window_mode_option.clear()
-	window_mode_option.add_item("WINDOWED")
-	window_mode_option.add_item("FULLSCREEN")
-	window_mode_option.select(1 if SettingsState.fullscreen else 0)
-
-	resolution_option.clear()
-	for window_size in SettingsState.RESOLUTIONS:
-		resolution_option.add_item("%d x %d" % [window_size.x, window_size.y])
-	resolution_option.select(SettingsState.resolution_index)
-
-	resolution_option.disabled = SettingsState.fullscreen
-
-	if OS.has_feature("editor"):
-		window_mode_option.disabled = true
-		resolution_option.disabled = true
-		%DisplayHintLabel.text = "Display options are not available inside the editor. Run the game in a separate window or export a build to use these settings."
-
-
-# fills the zombie speed dropdown from SettingsState so the two lists can't drift apart
-func _populate_zombie_speed_options() -> void:
-	zombie_speed_option.clear()
-	for multiplier in SettingsState.ZOMBIE_SPEED_MULTIPLIERS:
-		var percent := roundi(multiplier * 100)
-		zombie_speed_option.add_item("NORMAL" if percent == 100 else "%d%%" % percent)
-	zombie_speed_option.select(SettingsState.zombie_speed_index)
-
-
-func _refresh_bind_buttons() -> void:
-	fire_button.text = SettingsState.get_fire_label()
-	ability_button.text = SettingsState.get_ability_label()
-	for i in supply_buttons.size():
-		var keycode := SettingsState.get_supply_key(i)
-		supply_buttons[i].text = OS.get_keycode_string(keycode)
-
-
-func _update_volume_labels() -> void:
-	master_value_label.text = "%d%%" % roundi(master_slider.value * 100)
-	music_value_label.text = "%d%%" % roundi(music_slider.value * 100)
-	sfx_value_label.text = "%d%%" % roundi(sfx_slider.value * 100)
-
-
-func _on_fire_bind_pressed() -> void:
-	_start_listen(FIRE_SLOT)
-
-
-func _on_ability_bind_pressed() -> void:
-	_start_listen(ABILITY_SLOT)
-
-
-func _on_supply_bind_pressed(slot_index: int) -> void:
-	if _listening_slot == slot_index:
-		_cancel_listen()
-		return
-	_start_listen(slot_index)
-
-
-func _start_listen(slot: int) -> void:
-	_listening_slot = slot
-	for btn in _all_bind_buttons:
-		btn.disabled = true
-		btn.focus_mode = Control.FOCUS_NONE
-	var active_btn := _button_for_slot(slot)
-	active_btn.text = "PRESS A KEY..."
-	# use modulate for the amber tint since disabled overrides style overrides
-	active_btn.modulate = Color(1.4, 1.1, 0.4, 1.0)
-	active_btn.release_focus()
-
-
-func _button_for_slot(slot: int) -> Button:
-	if slot == FIRE_SLOT:
-		return fire_button
-	if slot == ABILITY_SLOT:
-		return ability_button
-	return supply_buttons[slot]
-
-
-func _try_apply_binding(event: InputEvent) -> void:
-	var active_btn := _button_for_slot(_listening_slot)
-
-	if event is InputEventKey:
-		var unicode: int = event.unicode
-		# reject a-z
-		if unicode >= BLOCKED_UNICODE_START and unicode <= BLOCKED_UNICODE_END:
-			_flash_error(active_btn, "NOT ALLOWED (A-Z)")
-			return
-
-		var keycode: int = event.physical_keycode
-		var ok := false
-		if _listening_slot == FIRE_SLOT:
-			ok = SettingsState.set_fire_key(keycode)
-		elif _listening_slot == ABILITY_SLOT:
-			ok = SettingsState.set_ability_key(keycode)
-		else:
-			ok = SettingsState.set_supply_key(_listening_slot, keycode)
-
-		if not ok:
-			_flash_error(active_btn, "ALREADY USED")
-			return
-
-	elif event is InputEventMouseButton:
-		# mouse buttons only valid for fire and the ability, supply needs keyboard
-		var mouse_ok := false
-		if _listening_slot == FIRE_SLOT:
-			mouse_ok = SettingsState.set_fire_mouse_button(event.button_index)
-		elif _listening_slot == ABILITY_SLOT:
-			mouse_ok = SettingsState.set_ability_mouse_button(event.button_index)
-		else:
-			_flash_error(active_btn, "KEYS ONLY")
-			return
-		if not mouse_ok:
-			_flash_error(active_btn, "ALREADY USED")
-			return
-
-	_cancel_listen()
-	_refresh_bind_buttons()
-
-
-func _flash_error(btn: Button, msg: String) -> void:
-	btn.text = msg
-	btn.modulate = Color(1.5, 0.5, 0.5, 1.0)
-	await get_tree().create_timer(0.8).timeout
-	if _listening_slot != -1:
-		btn.text = "PRESS A KEY..."
-		btn.modulate = Color(1.4, 1.1, 0.4, 1.0)
-
-
-func _cancel_listen() -> void:
-	for btn in _all_bind_buttons:
-		btn.disabled = false
-		btn.focus_mode = Control.FOCUS_ALL
-		btn.modulate = Color(1, 1, 1, 1)
-	_listening_slot = -1
-	_refresh_bind_buttons()
-
-
-func _on_master_slider_value_changed(value: float) -> void:
-	SettingsState.set_master_volume(value)
-	_update_volume_labels()
-
-
-func _on_music_slider_value_changed(value: float) -> void:
-	SettingsState.set_music_volume(value)
-	_update_volume_labels()
-
-
-func _on_sfx_slider_value_changed(value: float) -> void:
-	SettingsState.set_sfx_volume(value)
-	_update_volume_labels()
-
-
-func _on_mistake_system_toggle_toggled(toggled_on: bool) -> void:
-	SettingsState.set_mistake_system_enabled(toggled_on)
-
-
-func _on_reduce_flashing_toggle_toggled(toggled_on: bool) -> void:
-	SettingsState.set_reduce_flashing(toggled_on)
-
-
-# accessibility tab handlers, SettingsState saves each change
-func _on_zombie_speed_option_item_selected(index: int) -> void:
-	SettingsState.set_zombie_speed_index(index)
-
-
-func _on_longer_crate_timer_toggle_toggled(toggled_on: bool) -> void:
-	SettingsState.set_longer_crate_timer(toggled_on)
-
-
-func _on_large_word_text_toggle_toggled(toggled_on: bool) -> void:
-	SettingsState.set_large_word_text(toggled_on)
-
-
-func _on_hold_to_fire_toggle_toggled(toggled_on: bool) -> void:
-	SettingsState.set_hold_to_fire(toggled_on)
-
-
-func _on_reduce_screen_shake_toggle_toggled(toggled_on: bool) -> void:
-	SettingsState.set_reduce_screen_shake(toggled_on)
-
-
-func _on_window_mode_option_item_selected(index: int) -> void:
-	SettingsState.set_fullscreen(index == 1)
-	resolution_option.disabled = SettingsState.fullscreen
-
-
-func _on_resolution_option_item_selected(index: int) -> void:
-	SettingsState.set_resolution_index(index)
-
-
-func _on_back_button_pressed() -> void:
-	if _listening_slot != -1:
-		_cancel_listen()
-		return
-	closed.emit()

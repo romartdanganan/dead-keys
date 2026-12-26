@@ -1,19 +1,18 @@
 [gd_scene format=3]
 
 [ext_resource type="Script" path="res://scripts/ui/ability_row.gd" id="1_row"]
-[ext_resource type="Texture2D" path="res://icon.svg" id="2_icon"]
 
 [sub_resource type="StyleBoxFlat" id="StyleBoxFlat_card"]
-bg_color = Color(0.6, 0.6, 0.6, 1)
+bg_color = Color(0.17, 0.125, 0.155, 1)
 border_width_left = 3
 border_width_top = 3
 border_width_right = 3
 border_width_bottom = 3
 border_color = Color(0.55, 0.55, 0.55, 1)
-corner_radius_top_left = 4
-corner_radius_top_right = 4
-corner_radius_bottom_right = 4
-corner_radius_bottom_left = 4
+corner_radius_top_left = 8
+corner_radius_top_right = 8
+corner_radius_bottom_right = 8
+corner_radius_bottom_left = 8
 
 [node name="AbilityRow" type="Button"]
 custom_minimum_size = Vector2(180, 155)
@@ -38,7 +37,6 @@ custom_minimum_size = Vector2(64, 64)
 layout_mode = 2
 size_flags_horizontal = 4
 mouse_filter = 2
-texture = ExtResource("2_icon")
 expand_mode = 1
 stretch_mode = 5
 

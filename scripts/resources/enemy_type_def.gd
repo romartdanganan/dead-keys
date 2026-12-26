@@ -18,13 +18,12 @@ const BEHAVIOUR_COMMANDER: String = "commander"
 @export var word_pool_tag: String = "common" # Word tiers
 @export var special_behaviour_tag: String = ""
 
-@export var silhouette_scale: Vector2 = Vector2.ONE
 @export var silhouette_modulate: Color = Color.WHITE
 @export var word_label_border_color: Color = Color.WHITE
-# which art set zombie.tscn plays, "" is the cat and "dog_" is the dog
-@export var animation_prefix: String = ""
-# the cat art faces left, the dog art faces right
-@export var art_faces_right: bool = false
+# one row of frames: six for the walk, then one knocked out. every sheet faces right
+@export var sheet: Texture2D
+# how far this enemy's body reaches past its centre, so big ones stop further from the wall
+@export var reach: float = 0.0
 
 # Only for support behaviours
 @export var heal_per_second: float = 10.0

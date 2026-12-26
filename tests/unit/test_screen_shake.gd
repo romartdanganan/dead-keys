@@ -41,14 +41,12 @@ func test_mission_scene_has_the_shake_camera_at_the_screen_centre() -> void:
 	assert_eq(_mission_scene_value("Camera", "position"), screen / 2.0)
 
 
-# the backgrounds overhang the screen in the scene so a shake never shows their edge
-func test_mission_backgrounds_cover_the_shake() -> void:
-	var screen := Vector2(ProjectSettings.get_setting("display/window/size/viewport_width"), ProjectSettings.get_setting("display/window/size/viewport_height"))
-	for background in ["BackgroundColour", "Background"]:
-		assert_lt(_mission_scene_value(background, "offset_left"), -ScreenShake.MAX_OFFSET, background)
-		assert_lt(_mission_scene_value(background, "offset_top"), -ScreenShake.MAX_OFFSET, background)
-		assert_gt(_mission_scene_value(background, "offset_right"), screen.x + ScreenShake.MAX_OFFSET, background)
-		assert_gt(_mission_scene_value(background, "offset_bottom"), screen.y + ScreenShake.MAX_OFFSET, background)
+# the maps are bigger than the screen, so neither a shake nor an ultrawide monitor shows their edge
+func test_mission_maps_cover_wide_and_tall_screens() -> void:
+	for map: String in ["suburb", "hospital", "mall"]:
+		var size: Vector2 = load("res://assets/art/maps/%s.png" % map).get_size() * 2.0
+		assert_gt(size.x, 720.0 * 21.0 / 9.0 + ScreenShake.MAX_OFFSET * 2.0, map)
+		assert_gt(size.y, 1000.0 + ScreenShake.MAX_OFFSET * 2.0, map)
 
 
 func test_camera_starts_still() -> void:
@@ -84,7 +82,7 @@ func test_focus_near_a_corner_stays_inside_the_screen() -> void:
 	await tween.finished
 	var screen := camera.get_viewport_rect().size
 	assert_almost_eq(camera.zoom, Vector2(2.0, 2.0), Vector2.ONE * 0.01)
-	assert_almost_eq(camera.position, screen / 4.0, Vector2.ONE * 0.5)
+	assert_almost_eq(camera.position, HOME - screen / 4.0, Vector2.ONE * 0.5)
 
 
 func test_reset_focus_returns_to_the_full_view() -> void:

@@ -49,18 +49,19 @@ func _on_wave_started(wave_number: int, _is_final_wave: bool) -> void:
 		return
 	_try_show("type_to_load", "Type the word above a zombie to load ammo")
 	if _has_any_supply():
-		_try_show("call_supply", "Press %s to call in a supply crate" % _supply_keys_text())
+		_try_show("call_supply", "Tap a crate button to call it in" if Device.touch else "Press %s to call in a supply crate" % _supply_keys_text())
 
 
 func _on_word_completed(_word: String, _ammunition_reward: int) -> void:
-	_try_show("aim_and_fire", "Aim with the mouse and press %s to fire" % SettingsState.get_fire_label())
+	_try_show("aim_and_fire", "Now tap the zombie to shoot it" if Device.touch else "Aim with the mouse and press %s to fire" % SettingsState.get_fire_label())
 
 
 func _on_charged_changed(is_charged: bool) -> void:
 	if not is_charged:
 		return
 	var ability := AbilityCatalogScript.get_ability(AbilityState.equipped_ability_id)
-	_try_show("ability_charged", "5 words in a row! Press %s to fire %s" % [SettingsState.get_ability_label(), ability.get("display_name", "your ability")])
+	var how := "Tap USE ABILITY, then a zombie," if Device.touch else "Press %s" % SettingsState.get_ability_label()
+	_try_show("ability_charged", "5 words in a row! %s to fire %s" % [how, ability.get("display_name", "your ability")])
 
 
 func _on_zombie_spawned(zombie: Zombie) -> void:

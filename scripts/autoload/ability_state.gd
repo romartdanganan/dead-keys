@@ -15,6 +15,10 @@ var equipped_ability_id: String = "spread_shot"
 var is_charged: bool = false
 
 
+func _ready() -> void:
+	equip(ProgressionManager.equipped_ability)
+
+
 func equip(ability_id: String) -> void:
 	var ability := AbilityCatalog.get_ability(ability_id)
 	if ability.is_empty() or not ability.implemented:

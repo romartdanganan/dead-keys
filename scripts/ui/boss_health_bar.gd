@@ -20,8 +20,9 @@ var _rest_bottom: float
 
 func _ready() -> void:
 	panel.visible = false
-	_rest_top = panel.offset_top
-	_rest_bottom = panel.offset_bottom
+	# below the wall bar, and below the supply buttons too on a tall screen
+	_rest_top = 156.0 if Device.portrait else 74.0
+	_rest_bottom = _rest_top + 76.0
 
 
 func setup(zombie_manager: ZombieManager) -> void:
@@ -38,7 +39,7 @@ func _on_zombie_spawned(zombie: Zombie) -> void:
 	_boss = zombie
 	if not zombie.died.is_connected(_on_boss_died):
 		zombie.died.connect(_on_boss_died)
-	name_label.text = zombie.enemy_type.display_name.to_upper()
+	name_label.text = "THE " + zombie.enemy_type.display_name.to_upper()
 	bar.max_value = zombie.get_max_health()
 	bar.value = zombie.health
 	panel.visible = true

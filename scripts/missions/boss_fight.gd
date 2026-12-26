@@ -6,6 +6,7 @@ extends Node
 signal phase_changed(phase: int)
 # the kill cinematic is over and the mission can show its result
 signal finale_finished
+signal finale_started
 
 const BossHealthBar := preload("res://scripts/ui/boss_health_bar.gd")
 const WALKER_TYPE: EnemyTypeDef = preload("res://resources/enemies/walker.tres")
@@ -34,6 +35,13 @@ const ARMOUR_CRACK_SHARE: float = 1.0 / 3.0
 const ENRAGED_SPEED_MULTIPLIER: float = 1.25
 const ENRAGED_TINT: Color = Color(1.0, 0.65, 0.65)
 const SCREEN_MARGIN: float = 60.0
+const CRACKED_SHEET := preload("res://assets/art/enemies/tank_cracked.png")
+const DEBRIS_SCENE := preload("res://scenes/effects/death_burst.tscn")
+const STEEL_COLOUR: Color = Color(0.62, 0.66, 0.75)
+const DUST_COLOUR: Color = Color(0.86, 0.8, 0.7, 0.7)
+# the walk frames where a foot comes down
+const STEP_FRAMES: Array[int] = [1, 4]
+const STEP_SHAKE: float = 0.32
 
 # finale timings are in real seconds, the slow part lasts as long as the slowed death animation
 const SLOW_MOTION_SCALE: float = 0.25
@@ -58,6 +66,7 @@ var _announcement: Node
 var _base_speed: float = 0.0
 var _speed_multiplier: float = 1.0
 var _stagger_left: float = 0.0
+var _last_frame: int = -1
 var _slow_motion_left: float = 0.0
 var _finale_stage: Finale = Finale.NONE
 var _finale_left: float = 0.0
@@ -85,6 +94,7 @@ func _on_zombie_spawned(zombie: Zombie) -> void:
 	if not zombie.died.is_connected(_on_boss_died):
 		zombie.died.connect(_on_boss_died)
 	_announce("BOSS INCOMING")
+	Audio.play("roar")
 	_shake(0.55)
 	if _camera != null and _camera.has_method("zoom_pulse"):
 		_camera.zoom_pulse(0.06, 0.8)
@@ -121,6 +131,8 @@ func _enter_phase_3() -> void:
 	boss.health *= 1.0 - ARMOUR_CRACK_SHARE
 	_speed_multiplier = ENRAGED_SPEED_MULTIPLIER
 	boss.zombie_sprite.modulate = ENRAGED_TINT
+	boss.zombie_sprite.texture = CRACKED_SHEET
+	_burst.call_deferred(boss.global_position, STEEL_COLOUR, 28, 2.2)
 	var landing := _roar()
 	_stagger()
 	_summon.call_deferred(RUNNER_TYPE, landing, SUMMON_BACK_PHASE_3)
@@ -129,6 +141,7 @@ func _enter_phase_3() -> void:
 
 # blows nearby zombies away from the base and shoves the tank clear of the ring, returns where the tank lands
 func _roar() -> Vector2:
+	Audio.play("roar")
 	_spawn_roar_ring()
 	var centre := boss.wall_target.global_position
 	for zombie: Zombie in _zombie_manager.active_zombies:
@@ -189,6 +202,7 @@ func _on_boss_died(zombie: Zombie) -> void:
 	boss = null
 	phase = 4
 	_announce("BOSS DEFEATED")
+	Audio.play("boss_down")
 	_shake(0.8)
 	phase_changed.emit(phase)
 	if ends_mission:
@@ -201,6 +215,7 @@ func _on_boss_died(zombie: Zombie) -> void:
 # zoom in on the slowed tank death, then _update_finale zooms out and finishes
 func _play_finale(tank: Zombie) -> void:
 	finale_playing = true
+	finale_started.emit()
 	_zombie_manager.stop_mission()
 	# leftover words would only clutter the close up, those zombies drop on the zoom out anyway
 	for zombie: Zombie in _zombie_manager.active_zombies:
@@ -239,7 +254,34 @@ func _kill_remaining_zombies() -> void:
 		zombie.take_damage(zombie.health + 1.0)
 
 
+# the ground shakes and dust flies each time a foot lands
+func _update_steps() -> void:
+	if boss == null or boss.current_state != Zombie.State.APPROACH or _stagger_left > 0.0:
+		return
+	var frame := boss.zombie_sprite.frame
+	if frame == _last_frame:
+		return
+	_last_frame = frame
+	if frame in STEP_FRAMES:
+		_shake(STEP_SHAKE)
+		_burst(boss.global_position + Vector2(0, boss.get_art_size().y / 2.0 - 8.0), DUST_COLOUR, 6, 0.7)
+
+
+func _burst(at: Vector2, colour: Color, amount: int, power: float) -> void:
+	if _zombie_manager == null or not _zombie_manager.is_inside_tree():
+		return
+	var burst: CPUParticles2D = DEBRIS_SCENE.instantiate()
+	burst.color = colour
+	burst.amount = amount
+	burst.initial_velocity_max *= power
+	burst.position = at
+	_zombie_manager.add_child(burst)
+	burst.finished.connect(burst.queue_free)
+	burst.emitting = true
+
+
 func _process(delta: float) -> void:
+	_update_steps()
 	# delta is scaled by time_scale, so divide to count real seconds
 	var real_delta := delta / maxf(Engine.time_scale, 0.01)
 	_update_finale(real_delta)
@@ -269,5 +311,6 @@ func _shake(amount: float) -> void:
 
 
 func _clamp_to_screen(spot: Vector2) -> Vector2:
-	var size := get_viewport().get_visible_rect().size
-	return Vector2(clampf(spot.x, SCREEN_MARGIN, size.x - SCREEN_MARGIN), clampf(spot.y, SCREEN_MARGIN, size.y - SCREEN_MARGIN))
+	var half := _zombie_manager.get_half_size() - Vector2.ONE * SCREEN_MARGIN
+	var centre := _zombie_manager.wall_target.global_position
+	return Vector2(clampf(spot.x, centre.x - half.x, centre.x + half.x), clampf(spot.y, centre.y - half.y, centre.y + half.y))

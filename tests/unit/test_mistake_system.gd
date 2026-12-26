@@ -18,8 +18,8 @@ var _saved_charged: bool = false
 
 
 # builds a minimal node tree matching MistakeSystem's expected sibling
-# layout (AmmoSystem, TypingController, World/WeaponController, and the
-# HUD path to its mistakes label), then adds it so _ready() actually runs
+# layout (AmmoSystem, TypingController and World/WeaponController), then
+# adds it so _ready() actually runs
 func before_each() -> void:
 	var root := Node.new()
 
@@ -42,46 +42,6 @@ func before_each() -> void:
 	muzzle_point.name = "MuzzlePoint"
 	weapon_controller.add_child(muzzle_point)
 	world.add_child(weapon_controller)
-
-	var hud := Node.new()
-	hud.name = "HUD"
-	root.add_child(hud)
-	var hud_root := Node.new()
-	hud_root.name = "HUDRoot"
-	hud.add_child(hud_root)
-	var typing_panel := Node.new()
-	typing_panel.name = "TypingPanel"
-	hud_root.add_child(typing_panel)
-	var mistake_panel := Node.new()
-	mistake_panel.name = "MistakePanel"
-	typing_panel.add_child(mistake_panel)
-	var mistake_margin := Node.new()
-	mistake_margin.name = "MistakeMargin"
-	mistake_panel.add_child(mistake_margin)
-	var mistakes_label := Label.new()
-	mistakes_label.name = "MistakesLabel"
-	mistake_margin.add_child(mistakes_label)
-
-	# CombatUtilityPanel branch, needed for MistakeSystem's ability_status_label
-	# onready dependency added alongside the Combo/ability HUD work
-	var combat_utility_panel := Node.new()
-	combat_utility_panel.name = "CombatUtilityPanel"
-	hud_root.add_child(combat_utility_panel)
-	var combat_utility_margin := Node.new()
-	combat_utility_margin.name = "CombatUtilityMargin"
-	combat_utility_panel.add_child(combat_utility_margin)
-	var combat_utility_content := Node.new()
-	combat_utility_content.name = "CombatUtilityContent"
-	combat_utility_margin.add_child(combat_utility_content)
-	var ability_section := Node.new()
-	ability_section.name = "AbilitySection"
-	combat_utility_content.add_child(ability_section)
-	var ability_status_label := Label.new()
-	ability_status_label.name = "AbilityStatusLabel"
-	ability_section.add_child(ability_status_label)
-	var ability_combo_bar := ProgressBar.new()
-	ability_combo_bar.name = "ProgressBar"
-	ability_section.add_child(ability_combo_bar)
 
 	mistake_system = MistakeSystem.new()
 	mistake_system.name = "MistakeSystem"
@@ -146,16 +106,18 @@ func test_a_mistake_resets_the_word_streak() -> void:
 
 # a stored charge doesn't stack, the streak waits until the ability is used
 func test_streak_pauses_while_the_ability_is_ready() -> void:
+	watch_signals(mistake_system)
 	_type_words(5)
 	_type_words(3)
 	assert_eq(mistake_system.combo, 0)
-	assert_eq(mistake_system.ability_status_label.text, "READY: " + SettingsState.get_ability_label().to_upper())
+	assert_signal_emitted_with_parameters(mistake_system, "combo_changed", [mistake_system.COMBO_MAX])
 
 
 func test_using_the_ability_restarts_the_combo_display() -> void:
 	_type_words(5)
+	watch_signals(mistake_system)
 	AbilityState.consume_charge()
-	assert_eq(mistake_system.ability_status_label.text, "COMBO: 0 / 5")
+	assert_signal_emitted_with_parameters(mistake_system, "combo_changed", [0])
 
 
 # three typing_mistake signals in a row should flip the weapon jammed,

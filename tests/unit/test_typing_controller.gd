@@ -115,3 +115,35 @@ func test_typed_prefix_is_highlighted_on_the_label() -> void:
 
 	var label: RichTextLabel = typing.active_targets[0]["label"]
 	assert_string_contains(label.text, "[color=")
+
+
+# someone else dying must not wipe a half typed word
+func test_losing_another_target_keeps_the_typed_letters() -> void:
+	_add_target("code")
+	var other := _add_target("brain")
+	_type("co")
+	typing.unregister_target(other)
+	assert_eq(typing.typed_prefix, "co")
+
+
+func test_losing_the_word_being_typed_clears_the_letters() -> void:
+	var target := _add_target("code")
+	_add_target("brain")
+	_type("co")
+	typing.unregister_target(target)
+	assert_eq(typing.typed_prefix, "")
+
+
+func test_backspace_starts_the_word_again() -> void:
+	_add_target("code")
+	_type("co")
+	typing.clear_prefix()
+	assert_eq(typing.typed_prefix, "")
+
+
+# new words avoid first letters already on screen, so one key is enough to pick a zombie
+func test_new_words_prefer_unused_first_letters() -> void:
+	typing.test_words = ["apple", "acorn", "bread"] as Array[String]
+	_add_target("arrow")
+	for i in 20:
+		assert_eq(typing._choose_unique_word(), "bread")

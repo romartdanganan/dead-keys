@@ -6,10 +6,15 @@ const HIT_FLASH_COLOUR: Color = Color(2.5, 2.5, 2.5)
 const HIT_FLASH_SECONDS: float = 0.12
 const POPUP_RISE: float = 40.0
 const POPUP_SECONDS: float = 0.9
-const POPUP_OFFSET: Vector2 = Vector2(0, -95)
+# room for the popup's own height above the word
+const POPUP_GAP: float = 46.0
 const AMMO_COLOUR: Color = Color(1.0, 0.85, 0.3)
 const EMPTY_COLOUR: Color = Color(1.0, 0.35, 0.3)
 const OUT_OF_AMMO_COOLDOWN: float = 1.0
+const STREAK_COLOUR: Color = Color(1.0, 0.79, 0.27)
+# kills this close together count as a streak
+const STREAK_SECONDS: float = 1.4
+const STREAK_NAMES: Array[String] = ["DOUBLE KILL", "TRIPLE KILL", "RAMPAGE"]
 const DEATH_BURST_SCENE := preload("res://scenes/effects/death_burst.tscn")
 const FLOATING_POPUP_SCENE := preload("res://scenes/effects/floating_popup.tscn")
 
@@ -19,6 +24,10 @@ var _ammo_panel: Control
 var _previous_ammo: int = 0
 var _last_ammo_gain: int = 0
 var _out_of_ammo_cooldown: float = 0.0
+# off while the boss finale drops everyone at once
+var streaks: bool = true
+var _streak: int = 0
+var _streak_left: float = 0.0
 
 
 func _ready() -> void:
@@ -46,15 +55,32 @@ static func ammo_popup_text(ammo_gained: int) -> String:
 
 func _process(delta: float) -> void:
 	_out_of_ammo_cooldown = maxf(_out_of_ammo_cooldown - delta, 0.0)
+	_streak_left -= delta
+	if _streak_left <= 0.0:
+		_streak = 0
 
 
 # pooled zombies are reused, so the guard stops a second connection stacking up
 func _on_zombie_spawned(zombie: Zombie) -> void:
 	if not zombie.damaged.is_connected(_on_zombie_damaged):
 		zombie.damaged.connect(_on_zombie_damaged)
+	if not zombie.died.is_connected(_on_zombie_died):
+		zombie.died.connect(_on_zombie_died)
 	# the poof waits for the death animation to finish
 	if not zombie.death_finished.is_connected(_on_zombie_death_finished):
 		zombie.death_finished.connect(_on_zombie_death_finished)
+
+
+func _on_zombie_died(zombie: Zombie) -> void:
+	_streak += 1
+	_streak_left = STREAK_SECONDS
+	var text := streak_text(_streak)
+	if streaks and not text.is_empty():
+		_spawn_popup(text, zombie.global_position + Vector2(0, -60), STREAK_COLOUR, 34)
+
+
+static func streak_text(kills: int) -> String:
+	return "" if kills < 2 else STREAK_NAMES[mini(kills - 2, STREAK_NAMES.size() - 1)]
 
 
 # self_modulate so the flash never fights the freeze tint or type colour on modulate
@@ -100,8 +126,14 @@ func _on_word_completed(word: String, _ammunition_reward: int) -> void:
 	if target == null:
 		return
 	var colour := AMMO_COLOUR if _last_ammo_gain > 0 else EMPTY_COLOUR
-	_spawn_popup(ammo_popup_text(_last_ammo_gain), target.global_position + POPUP_OFFSET, colour)
+	_spawn_popup(ammo_popup_text(_last_ammo_gain), _above_word(target), colour)
 	_last_ammo_gain = 0
+
+
+# clears the next word, which shows up on the same zombie straight away
+static func _above_word(target: Node2D) -> Vector2:
+	var half_height: float = target.get_art_size().y * 0.5 if target is Zombie else 48.0
+	return target.global_position - Vector2(0, half_height + SettingsState.get_word_font_size() + POPUP_GAP)
 
 
 # the finished word is still on its zombie while word_completed is being emitted
@@ -124,10 +156,11 @@ func _on_fired_without_ammo() -> void:
 		create_tween().tween_property(_ammo_panel, "modulate", Color.WHITE, 0.5)
 
 
-func _spawn_popup(text: String, at: Vector2, colour: Color) -> Label:
+func _spawn_popup(text: String, at: Vector2, colour: Color, font_size: int = 26) -> Label:
 	var popup: Label = FLOATING_POPUP_SCENE.instantiate()
 	popup.text = text
 	popup.add_theme_color_override("font_color", colour)
+	popup.add_theme_font_size_override("font_size", font_size)
 	add_child(popup)
 	# centre the text on the point it belongs to
 	popup.position = at - Vector2(popup.get_minimum_size().x / 2.0, 0)

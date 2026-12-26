@@ -97,7 +97,16 @@ func _unhandled_input(event: InputEvent) -> void:
 	if not event.pressed or event.echo: # ignore spam keys and pressed
 		return
 
+	# start the word again, handy after locking on to the wrong zombie
+	if event.keycode == KEY_BACKSPACE:
+		clear_prefix()
+		return
+
 	if event.unicode == 0: # allow arrows/espace keys 
+		return
+
+	# shortcuts like ctrl + r belong to the browser
+	if event.ctrl_pressed or event.meta_pressed:
 		return
 
 	var typed_character := char(event.unicode).to_lower()
@@ -107,6 +116,11 @@ func _unhandled_input(event: InputEvent) -> void:
 
 	get_viewport().set_input_as_handled() # letters only work for typing
 	check_letter(typed_character)
+
+
+func clear_prefix() -> void:
+	typed_prefix = ""
+	_update_all_labels()
 
 
 func register_target(target: Node, label: RichTextLabel, kind: String = "zombie", allowed_buckets: Array[int] = []) -> void:
@@ -151,9 +165,18 @@ func unregister_target(target: Node) -> void:
 	if not removed:
 		return
 
-	typed_prefix = ""
+	# a word being typed for someone else carries on
+	if not _prefix_fits_anyone():
+		typed_prefix = ""
 	target_unregistered.emit()
 	_update_all_labels()
+
+
+func _prefix_fits_anyone() -> bool:
+	for target_data in active_targets:
+		if (target_data["word"] as String).to_lower().begins_with(typed_prefix):
+			return true
+	return false
 
 
 func check_letter(typed_character: String) -> void:
@@ -175,7 +198,6 @@ func check_letter(typed_character: String) -> void:
 
 	# trigger mistake if no active zombie word starts with this prefix
 	if matching_targets.is_empty():
-		print("mistake - no active word matches: ", proposed_prefix)
 		typing_mistake.emit()
 		return
 
@@ -183,7 +205,6 @@ func check_letter(typed_character: String) -> void:
 	correct_stroke.emit()
 	_update_all_labels()
 
-	print("correct - current prefix: ", typed_prefix)
 
 	# check if any matching word has been fully typed
 	for target_data in matching_targets:
@@ -198,7 +219,6 @@ func _complete_target(target_data: Dictionary) -> void:
 	var completed_word: String = target_data["word"]
 	var kind: String = target_data.get("kind", "zombie")
 
-	print("WORD COMPLETE: ", completed_word)
 
 	typed_prefix = ""
 
@@ -278,7 +298,20 @@ func _choose_unique_word(allowed_buckets:Array = []) -> String:
 	
 	if available_words.is_empty():
 		return ""
-	return available_words.pick_random()
+	return _prefer_new_first_letter(available_words).pick_random()
+
+
+# words that start with a letter nobody else is using, so the first key already picks one zombie
+func _prefer_new_first_letter(words: Array[String], ignore: Dictionary = {}) -> Array[String]:
+	var used := ""
+	for target_data in active_targets:
+		if target_data != ignore:
+			used += (target_data["word"] as String).left(1).to_lower()
+	var fresh: Array[String] = []
+	for word in words:
+		if not used.contains(word.left(1).to_lower()):
+			fresh.append(word)
+	return words if fresh.is_empty() else fresh
 
 
 # checks if a word is currently assigned to an active uncompleted target
@@ -342,7 +375,7 @@ func _choose_unique_word_for_target(target_to_replace: Dictionary, previous_word
 	if available_words.is_empty():
 		return ""
 
-	return available_words.pick_random()
+	return _prefer_new_first_letter(available_words, target_to_replace).pick_random()
 
 # true if the word's bucket is allowed, or if there's no restriction
 func _word_fits_buckets(word: String, allowed_buckets: Array) -> bool:

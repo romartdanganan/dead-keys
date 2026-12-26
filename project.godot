@@ -25,6 +25,7 @@ ProgressionManager="*uid://c7aaageyxtx58"
 SupplyState="*res://scripts/autoload/supply_state.gd"
 AbilityState="*res://scripts/autoload/ability_state.gd"
 Audio="*uid://cdsuo51pusabe"
+Device="*res://scripts/autoload/device.gd"
 SettingsState="*res://scripts/autoload/settings_state.gd"
 TutorialState="*res://scripts/autoload/tutorial_state.gd"
 
@@ -33,6 +34,7 @@ TutorialState="*res://scripts/autoload/tutorial_state.gd"
 window/size/viewport_width=1280
 window/size/viewport_height=720
 window/stretch/mode="canvas_items"
+window/stretch/aspect="expand"
 
 [editor_plugins]
 
@@ -101,6 +103,8 @@ debug_charge_ability={
 2d_render/layer_3="Enemies"
 
 [rendering]
+
+environment/defaults/clear_color=Color(0.106, 0.09, 0.125, 1)
 
 textures/canvas_textures/default_texture_filter=0
 renderer/rendering_method="gl_compatibility"

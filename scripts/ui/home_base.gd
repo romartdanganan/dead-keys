@@ -1,8 +1,5 @@
 extends Control
 
-
-
-
 @onready var selected_mission_image: TextureRect = (
 	$MainMargin/MainLayout/HubContent/MissionDetailsPanel
 	/MissionDetailsMargin/MissionDetails/SelectedMissionImage
@@ -35,6 +32,11 @@ extends Control
 
 @onready var mission_grid: GridContainer = $MainMargin/MainLayout/HubContent/MissionArea/MissionTable/MissionGrid
 
+@onready var enemy_row: HFlowContainer = (
+	$MainMargin/MainLayout/HubContent/MissionDetailsPanel
+	/MissionDetailsMargin/MissionDetails/EnemyRow
+)
+
 @onready var launch_button: Button = (
 	$MainMargin/MainLayout/HubContent/MissionDetailsPanel
 	/MissionDetailsMargin/MissionDetails/LaunchMissionButton
@@ -50,30 +52,46 @@ var selected_card: MissionCard
 
 
 func _ready() -> void:
-	# only swap to menu music if mission music is playing (returning from a
-	# mission). sub-screens like Upgrades navigate back here too, and they
-	# should not restart the already-playing menu music mid-song.
-	if Audio.is_playing("play_music"):
-		Audio.clear_music()
-		Audio.play("main_music")
-	else:
-		Audio.play("main_music")
+	Audio.switch_music("main_music")
 	_show_mission_details(mission_1_card)
 	ProgressionManager.gold_changed.connect(_on_gold_changed)
 	_on_gold_changed(ProgressionManager.get_gold())
 	
 	for card in mission_grid.get_children():
+		card.set_medal(MissionRating.get_medal_texture(ProgressionManager.get_best_medal(card.mission_id)))
 		card.set_locked(not ProgressionManager.is_mission_unlocked(card.mission_id))
 		if card != mission_1_card:
 				card.pressed.connect(_show_mission_details.bind(card))
 
+	Device.layout_changed.connect(_lay_out)
+	_lay_out()
+
+
+# an upright phone has no room for three columns, so they stack: rooms, missions, details
+func _lay_out() -> void:
+	var tall := Device.portrait
+	var hub: BoxContainer = $MainMargin/MainLayout/HubContent
+	hub.vertical = tall
+	hub.add_theme_constant_override("separation", 14 if tall else 80)
+	var rooms: BoxContainer = $MainMargin/MainLayout/HubContent/LeftColumn/LeftPanel
+	rooms.vertical = not tall
+	for room: Control in rooms.get_children():
+		room.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		room.custom_minimum_size.x = 150.0 if tall else 0.0
+		for label: Node in room.find_children("*", "Label"):
+			label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART if tall else TextServer.AUTOWRAP_OFF
+	var logo: Control = $MainMargin/MainLayout/HubContent/LeftColumn/HubLogoContainer
+	logo.custom_minimum_size.y = 120.0 if tall else 150.0
+	# shorter phones need that space for the launch button
+	logo.visible = not tall or get_viewport_rect().size.y > 1180.0
+	$MainMargin/MainLayout/HubContent/MissionArea/MissionAreaSpacer.visible = not tall
+	selected_mission_image.visible = not tall
+
+
 func _input(event: InputEvent) -> void:
-	if event is InputEventMouseButton:
-		if event.button_index == MOUSE_BUTTON_LEFT and event.pressed:
-			if get_viewport().gui_get_hovered_control() is Button:
-				Audio.play("click")
-			else:
-				Audio.play("thud")
+	if event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT and event.pressed:
+		if get_viewport().gui_get_hovered_control() is Button:
+			Audio.play("click")
 
 func _on_main_menu_button_pressed() -> void:
 	get_tree().change_scene_to_file("res://scenes/ui/main_menu.tscn")
@@ -97,7 +115,11 @@ func _on_mission_1_card_pressed() -> void:
 
 
 func _show_mission_details(card: MissionCard) -> void:
+	if selected_card != null:
+		selected_card.set_selected(false)
 	selected_card = card
+	card.set_selected(true)
+	_show_enemies(card.mission_id)
 	launch_button.disabled = (
 	not ProgressionManager.is_mission_unlocked(card.mission_id)
 	or not MissionCatalog.has_mission(card.mission_id)
@@ -119,12 +141,16 @@ func _show_mission_details(card: MissionCard) -> void:
 		selected_mission_image.texture = card.mission_image
 
 
+func _show_enemies(mission_id: int) -> void:
+	UiKit.clear(enemy_row)
+	for portrait in MissionCatalog.get_enemy_portraits(mission_id):
+		enemy_row.add_child(UiKit.icon(portrait, 58))
+
+
 func _on_launch_mission_button_pressed() -> void:
 	var path := MissionCatalog.get_scene_path(selected_card.mission_id)
 	if path.is_empty():
 		return
-	Audio.clear_music()
-	Audio.play("play_music")
 	get_tree().change_scene_to_file(path)
 
 

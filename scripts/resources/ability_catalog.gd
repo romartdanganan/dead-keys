@@ -4,32 +4,43 @@ extends RefCounted
 # ability data table (GDD §2.2.3). "implemented" gates whether it can be
 # selected this sprint, #24 scope is Spread Shot only, rest are backlog.
 
+const ICONS: Dictionary = {
+	"spread_shot": preload("res://assets/art/icons/spread_shot.png"),
+	"ricochet": preload("res://assets/art/icons/ricochet.png"),
+	"freeze_round": preload("res://assets/art/icons/freeze_round.png"),
+	"piercing_shot": preload("res://assets/art/icons/piercing_shot.png"),
+	"explosive_round": preload("res://assets/art/icons/explosive_round.png"),
+	"heavy_round": preload("res://assets/art/icons/heavy_round.png"),
+	"homing_shot": preload("res://assets/art/icons/homing_shot.png"),
+	"shockwave_round": preload("res://assets/art/icons/shockwave_round.png"),
+}
+
 const ABILITIES: Array[Dictionary] = [
 	{
 		"id": "spread_shot",
 		"display_name": "Spread Shot",
-		"description": "Ability shot fires 3 bullets in a cone instead of 1.",
+		"description": "Fires three bullets in a cone.",
 		"implemented": true,
 		"cost": 0,
 	},
 	{
 		"id": "ricochet",
 		"display_name": "Ricochet",
-		"description": "Ability shot bounces to 2 nearby zombies after its first hit, 3 zombies hit total.",
+		"description": "Bounces from the first zombie to two more.",
 		"implemented": true,
 		"cost": 200,
 	},
 	{
 		"id": "freeze_round",
 		"display_name": "Freeze Round",
-		"description": "Ability shot fully freezes the hit zombie and nearby zombies in a small radius for a few seconds.",
+		"description": "Freezes a zombie and everything near it for a few seconds.",
 		"implemented": true,
 		"cost": 200,
 	},
 	{
 		"id": "piercing_shot",
 		"display_name": "Piercing Shot",
-		"description": "Ability shot pierces every zombie in its path with no limit, until it leaves the arena.",
+		"description": "Goes straight through every zombie in its path.",
 		"implemented": true,
 		"cost": 200,
 	},
@@ -37,28 +48,28 @@ const ABILITIES: Array[Dictionary] = [
 	{
 		"id": "explosive_round",
 		"display_name": "Explosive Round",
-		"description": "Ability shot explodes on impact, damaging every zombie in a small radius.",
+		"description": "Explodes and hurts every zombie nearby.",
 		"implemented": true,
 		"cost": 200,
 	},
 	{
 		"id": "heavy_round",
 		"display_name": "Heavy Round",
-		"description": "Ability shot deals 5x damage to the zombie it hits.",
+		"description": "One huge hit for five times the damage.",
 		"implemented": true,
 		"cost": 200,
 	},
 	{
 		"id": "homing_shot",
 		"display_name": "Homing Shot",
-		"description": "Ability shot curves towards the nearest zombie.",
+		"description": "Chases down the nearest zombie.",
 		"implemented": true,
 		"cost": 200,
 	},
 	{
 		"id": "shockwave_round",
 		"display_name": "Shockwave Round",
-		"description": "Ability shot knocks the hit zombie and nearby zombies back.",
+		"description": "Knocks a group of zombies away from the wall.",
 		"implemented": true,
 		"cost": 200,
 	},
@@ -70,3 +81,7 @@ static func get_ability(ability_id: String) -> Dictionary:
 		if ability.id == ability_id:
 			return ability
 	return {}
+
+
+static func get_icon(ability_id: String) -> Texture2D:
+	return ICONS.get(ability_id)

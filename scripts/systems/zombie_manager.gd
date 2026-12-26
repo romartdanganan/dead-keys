@@ -11,14 +11,21 @@ signal wave_started(wave_number: int, is_final_wave: bool)
 @export var wall_target: Node2D
 @export_range(90.0, 120.0, 1.0) var wall_contact_radius: float = 105.0
 
-const SPAWN_MARGIN: float = 100.0
+const SPAWN_MARGIN: float = 60.0
 # overall pace for wave zombies, below 1.0 slows every one of them down
 const ZOMBIE_PACE: float = 1.0
-# side only spawns stay within 45 degrees of horizontal, which still covers the corners
-const SIDE_SPAWN_SPREAD: float = PI / 4.0
+# side only spawns stay close to horizontal, so the boss walks in where everyone can see it
+# instead of behind the panels in the corners
+const SIDE_SPAWN_SPREAD: float = PI / 14.0
 
 var zombie_scene: PackedScene = preload("res://scenes/entities/zombie.tscn")
 var active_zombies: Array[Zombie] = []
+# half the playable area, zero means use the whole screen. phones lose some to the keyboard
+var arena_half_size: Vector2 = Vector2.ZERO
+# no more than this many normal zombies at once, so slow typists are never buried
+var max_active: int = 99
+# a cleared screen moves on after this long instead of leaving the player waiting
+const MIN_BREATHER: float = 0.6
 
 var _wave_index: int = 0
 var _running: bool = false
@@ -27,6 +34,8 @@ var _last_announced_wave_number: int = -1
 var _max_display_wave_number: int = 0
 
 func _ready() -> void:
+	# nearer zombies draw over the ones behind them
+	y_sort_enabled = true
 	_pool = ZombiePool.new(zombie_scene, self)
 
 
@@ -72,9 +81,9 @@ func _run_next_wave() -> void:
 	_wave_index += 1
 
 	if wave.start_delay > 0.0:
-		# process_always=false so this respects the Pause menu (#44) instead
-		# of ticking down while gameplay is paused
-		await get_tree().create_timer(wave.start_delay, false).timeout
+		await _breather(wave.start_delay)
+		if not _running:
+			return
 
 	# groups multiple WaveEntry rows under one announcement when display_wave_number
 	# is set, otherwise every entry announces its own position (see WaveEntry)
@@ -86,13 +95,34 @@ func _run_next_wave() -> void:
 	for i in wave.count:
 		if not _running:
 			return
+		while _running and is_inside_tree() and active_zombies.size() >= max_active:
+			await get_tree().process_frame
+		if not _running:
+			return
 		_spawn_zombie(wave.enemy_type, wave.side_spawn_only, wave.allowed_buckets)
 		if i < wave.count - 1 and wave.spawn_interval > 0.0:
-			await get_tree().create_timer(wave.spawn_interval, false).timeout
+			await _breather(wave.spawn_interval / SettingsState.get_spawn_pace())
 	# entries flagged not to wait let the next batch join this one
 	if wave.wait_for_clear:
 		await _wait_for_all_zombies_to_clear()
 	_run_next_wave()
+
+# waits for seconds of unpaused time, or less once every zombie is down
+func _breather(seconds: float) -> void:
+	var waited := 0.0
+	while _running and is_inside_tree() and waited < seconds:
+		await get_tree().process_frame
+		if not is_inside_tree():
+			return
+		if not get_tree().paused:
+			waited += get_process_delta_time()
+		if waited >= MIN_BREATHER and active_zombies.is_empty():
+			return
+
+
+func get_half_size() -> Vector2:
+	return arena_half_size if arena_half_size != Vector2.ZERO else get_viewport_rect().size * 0.5
+
 
 func _wait_for_all_zombies_to_clear() -> void:
 	# is_inside_tree() guard added (#37 playtest fix), prevents a crash if the
@@ -110,7 +140,7 @@ func _spawn_zombie(type: EnemyTypeDef, side_only: bool = false, allowed_buckets:
 	
 	# spawns just past the screen edge instead of on a circle around the corners,
 	# so top and bottom zombies no longer walk ~15s off screen before showing up
-	var viewport_half_size: Vector2 = get_viewport_rect().size * 0.5
+	var viewport_half_size: Vector2 = get_half_size()
 	var spawn_angle := pick_spawn_angle(side_only)
 	zombie.global_position = spawn_position(wall_target.global_position, viewport_half_size, spawn_angle, SPAWN_MARGIN)
 	
@@ -123,6 +153,9 @@ func _spawn_zombie(type: EnemyTypeDef, side_only: bool = false, allowed_buckets:
 		zombie.death_finished.connect(_on_zombie_death_finished)
 	
 	zombie.setup(type, wall_target, wall_contact_radius)
+	# big ones start further out so they never pop into view
+	var extra := maxf(zombie.get_art_size().x / 2.0 - SPAWN_MARGIN, 0.0)
+	zombie.global_position = spawn_position(wall_target.global_position, viewport_half_size, spawn_angle, SPAWN_MARGIN + extra)
 	zombie.travel_scale = travel_scale_for(zombie.global_position, wall_target.global_position, wall_contact_radius, viewport_half_size)
 	zombie.allowed_buckets = allowed_buckets
 	active_zombies.append(zombie)
@@ -143,7 +176,8 @@ func spawn_extra(type: EnemyTypeDef, at: Vector2, allowed_buckets: Array[int] = 
 # every wave zombie reaches the ring in the time a side zombie took to reach the base before the ring
 # so top, bottom and corner spawns are as fair as side ones, and pacing matches the old game
 static func travel_scale_for(spawn_at: Vector2, centre: Vector2, contact_radius: float, half_size: Vector2) -> float:
-	var reference_walk: float = half_size.x + SPAWN_MARGIN - Zombie.WALL_CONTACT_DISTANCE
+	# a narrow phone screen still gives the same time to type as a wide one
+	var reference_walk: float = maxf(half_size.x, 640.0) + SPAWN_MARGIN - Zombie.WALL_CONTACT_DISTANCE
 	var walk_to_ring: float = maxf(spawn_at.distance_to(centre) - contact_radius, 1.0)
 	return walk_to_ring / reference_walk * ZOMBIE_PACE
 

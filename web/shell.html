@@ -1,0 +1,76 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Dead Keys</title>
+<meta name="description" content="Dead Keys is a typing defence game. Type the word over each zombie to shoot it before it reaches the wall.">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="theme-color" content="#1b1720">
+<link rel="icon" type="image/png" href="index.icon.png">
+<link rel="apple-touch-icon" href="index.apple-touch-icon.png">
+<style>
+html, body { margin: 0; height: 100%; background: #1b1720; overflow: hidden; overscroll-behavior: none; }
+canvas { display: block; width: 100%; height: 100%; touch-action: none; outline: none; -webkit-user-select: none; user-select: none; }
+#loading { position: fixed; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 22px; padding: 24px; box-sizing: border-box; background: #1b1720; color: #fff4dc; font: 600 17px/1.5 ui-monospace, Menlo, Consolas, monospace; text-align: center; transition: opacity .35s; }
+#loading.done { opacity: 0; pointer-events: none; }
+#keys { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; }
+#keys b { width: 46px; height: 46px; line-height: 46px; font-size: 24px; border-radius: 7px; background: #43363f; color: #8d7f86; box-shadow: 0 6px 0 #2a2128; transition: all .12s; }
+#keys i { width: 14px; }
+#keys b.on { background: #f3efe6; color: #241d28; box-shadow: 0 2px 0 #9c948a; transform: translateY(4px); }
+#message { max-width: 30em; color: #cdbdaa; font-weight: 400; }
+#message.error { color: #ff9a86; }
+</style>
+</head>
+<body>
+<canvas id="canvas" tabindex="0">Your browser cannot show this game.</canvas>
+<div id="loading" role="status">
+	<div id="keys" aria-hidden="true"><b>D</b><b>E</b><b>A</b><b>D</b><i></i><b>K</b><b>E</b><b>Y</b><b>S</b></div>
+	<div id="message">Loading, about 12 MB the first time</div>
+</div>
+<script src="$GODOT_URL"></script>
+<script>
+const config = $GODOT_CONFIG;
+const loading = document.getElementById('loading');
+const message = document.getElementById('message');
+const keys = document.querySelectorAll('#keys b');
+
+function fail(text) {
+	message.textContent = text;
+	message.className = 'error';
+	loading.className = '';
+}
+
+// the engine is stored gzipped, which cuts the download to a quarter on any host
+const plainFetch = window.fetch.bind(window);
+window.fetch = async function (file, options) {
+	const url = String(file && file.url || file);
+	if (!url.endsWith('.wasm')) return plainFetch(file, options);
+	const packed = await plainFetch(url + '.bin', options);
+	if (!packed.ok) return packed;
+	return new Response(packed.body.pipeThrough(new DecompressionStream('gzip')), { headers: { 'Content-Type': 'application/wasm' } });
+};
+
+const missing = Engine.getMissingFeatures({ threads: false });
+if (missing.length || !window.DecompressionStream) {
+	fail('This browser is too old for the game. A current Chrome, Edge, Firefox or Safari will run it.');
+} else {
+	new Engine(config).startGame({
+		onProgress(now, total) {
+			// one key goes down for every ninth of the download
+			const part = total > 0 ? now / total : 0;
+			keys.forEach((key, i) => key.classList.toggle('on', part >= (i + 0.5) / keys.length));
+		},
+	}).then(() => {
+		loading.className = 'done';
+		document.getElementById('canvas').focus();
+	}, (error) => {
+		console.error(error);
+		fail('The game could not start. Reloading the page usually fixes it.');
+	});
+}
+
+// embedded in another page, the keyboard only reaches the game once it is clicked
+document.getElementById('canvas').addEventListener('pointerdown', (event) => event.currentTarget.focus());
+</script>
+</body>
+</html>

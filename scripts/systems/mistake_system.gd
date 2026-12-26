@@ -1,12 +1,14 @@
 class_name MistakeSystem
 extends Node
 
+# the HUD listens to these instead of this script reaching into it
+signal mistakes_changed(count: int)
+signal jam_changed(jammed: bool)
+signal combo_changed(combo: int)
+
 @onready var ammo_system: AmmoSystem = $"../AmmoSystem"
 @onready var typing_controller: Node = $"../TypingController"
 @onready var weapon_controller: WeaponController = $"../World/WeaponController"
-@onready var mistakes_label: Label = $"../HUD/HUDRoot/TypingPanel/MistakePanel/MistakeMargin/MistakesLabel"
-@onready var ability_status_label: Label = $"../HUD/HUDRoot/CombatUtilityPanel/CombatUtilityMargin/CombatUtilityContent/AbilitySection/AbilityStatusLabel"
-@onready var ability_combo_bar: ProgressBar = $"../HUD/HUDRoot/CombatUtilityPanel/CombatUtilityMargin/CombatUtilityContent/AbilitySection/ProgressBar"
 
 # duration of a weapon jam in seconds — base value, overridden by the
 # Jam Duration upgrade (#25) in _ready()
@@ -113,7 +115,8 @@ func _correct_stroke() -> void:
 	if weapon_controller.set_jammed:
 		return
 	
-	Audio.play("correct_keystroke")
+	# each letter of a word clicks a little higher than the last
+	Audio.play("correct_keystroke", 1.0 + 0.045 * mini(typing_controller.typed_prefix.length(), 12))
 	# a correct keystroke breaks the consecutive mistake streak
 	mistake_count = 0
 	mistakes_since_ammo_loss = 0
@@ -122,8 +125,7 @@ func _correct_stroke() -> void:
 
 func count_check() -> void:
 	# update the counter and trigger a jam at three mistakes
-	print("consecutive count: " + str(mistake_count))
-	mistakes_label.text = "MISTAKES: " + str(mistake_count) + " / 3"
+	mistakes_changed.emit(mistake_count)
 
 	if mistake_count >= 3:
 		mistake_count = 0
@@ -134,11 +136,8 @@ func set_jam(jam_state: bool) -> void:
 	# update the weapon state and hud
 	weapon_controller.set_jammed = jam_state
 
-	if jam_state:
-		print("JAMMED")
-		mistakes_label.text = "JAMMED"
-	else:
-		print("UNJAMMED")
+	Audio.play("jammed" if jam_state else "unjammed")
+	jam_changed.emit(jam_state)
 
 
 func combo_reset() -> void:
@@ -147,11 +146,4 @@ func combo_reset() -> void:
 
 
 func update_combo_HUD() -> void:
-	ability_combo_bar.max_value = COMBO_MAX
-	# a stored charge shows a full bar and the key that fires it
-	if AbilityState.is_charged:
-		ability_status_label.text = "READY: " + SettingsState.get_ability_label().to_upper()
-		ability_combo_bar.value = COMBO_MAX
-		return
-	ability_status_label.text = "COMBO: "+ str(combo) +" / "+ str(COMBO_MAX)
-	ability_combo_bar.value = combo
+	combo_changed.emit(COMBO_MAX if AbilityState.is_charged else combo)

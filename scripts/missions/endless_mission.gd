@@ -18,13 +18,8 @@ var game_over_screen: CanvasLayer = null
 
 
 func _init() -> void:
-	# 0 is not a real mission, so no medal is saved and Next Mission stays off
+	# 0 is not a real mission, so no medal is saved and no next mission is offered
 	mission_number = 0
-
-
-func _ready() -> void:
-	super()
-	_update_endless_label()
 
 
 func _build_mission_config() -> MissionConfigDef:
@@ -44,12 +39,12 @@ func _setup_boss_fight() -> void:
 	boss_fight.ends_mission = false
 
 
-# the round number lives in the mission panel instead of a wave counter
-func _setup_wave_counter() -> void:
-	pass
+func _most_zombies_at_once() -> int:
+	return 5 + int(round_number / 2.0)
 
 
 func _on_wave_started(_wave_number: int, _is_final_wave: bool) -> void:
+	_update_endless_label()
 	if EndlessWaves.is_boss_round(round_number):
 		wave_announcement.show_text("ROUND %d: BOSS" % round_number)
 	else:
@@ -65,14 +60,14 @@ func _on_zombie_died(dead_zombie: Zombie) -> void:
 func _on_all_waves_cleared() -> void:
 	rounds_cleared += 1
 	round_number += 1
-	wall_health = minf(wall_health + WALL_MAX_HEALTH * ROUND_WALL_REPAIR, WALL_MAX_HEALTH)
-	_update_wall_hud()
+	_set_wall(minf(wall_health + wall_max_health * ROUND_WALL_REPAIR, wall_max_health))
 	_update_endless_label()
 	wave_announcement.show_text("ROUND CLEAR")
 	# the manager marks itself stopped right after this signal, so restarting waits for the break
 	await get_tree().create_timer(ROUND_BREAK_SECONDS, false).timeout
 	if not is_inside_tree() or game_over_screen != null:
 		return
+	zombie_manager.max_active = _most_zombies_at_once()
 	zombie_manager.mission_config = _build_mission_config()
 	zombie_manager.start_mission()
 
@@ -81,10 +76,9 @@ func get_score() -> int:
 	return EndlessScores.compute_score(kill_count, rounds_cleared)
 
 
-# its own game over screen with the score up front, the mission fail overlay stays for missions
-func _display_mission_fail_overlay() -> void:
-	if zombie_manager:
-		zombie_manager.stop_mission()
+# its own game over screen with the score up front
+func _lose() -> void:
+	zombie_manager.stop_mission()
 	Audio.clear_music()
 	Audio.play("game_over")
 	var score := get_score()
@@ -93,7 +87,7 @@ func _display_mission_fail_overlay() -> void:
 	game_over_screen = ENDLESS_GAME_OVER_SCENE.instantiate()
 	add_child(game_over_screen)
 	game_over_screen.show_results(build_results(score, previous_best))
-	game_over_screen.play_again_requested.connect(_on_play_again_requested)
+	game_over_screen.play_again_requested.connect(_replay)
 	game_over_screen.main_menu_requested.connect(_on_main_menu_requested)
 	get_tree().paused = true
 
@@ -113,20 +107,10 @@ func build_results(score: int, previous_best: int) -> Dictionary:
 	}
 
 
-func _on_play_again_requested() -> void:
-	get_tree().paused = false
-	Audio.clear_sounds()
-	Audio.play("play_music")
-	get_tree().reload_current_scene()
-
-
 # endless starts from the main menu, so it goes back there instead of Home Base
 func _on_main_menu_requested() -> void:
-	get_tree().paused = false
-	SupplyState.clear_loadout()
-	Audio.clear_music()
-	get_tree().change_scene_to_file(MAIN_MENU_PATH)
+	_leave_for(MAIN_MENU_PATH)
 
 
 func _update_endless_label() -> void:
-	$HUD/HUDRoot/MissionPanel/MissionMargin/MissionNameLabel.text = "ENDLESS: ROUND %d\nSCORE %d" % [round_number, get_score()]
+	hud.set_title("ENDLESS  ROUND %d" % round_number, "SCORE %d" % get_score())

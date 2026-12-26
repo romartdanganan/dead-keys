@@ -60,7 +60,7 @@ func _spawn_zombie() -> Zombie:
 func _make_label() -> RichTextLabel:
 	var label := RichTextLabel.new()
 	label.offset_left = -110.0
-	label.offset_top = -72.0
+	label.offset_top = -78.0
 	label.offset_right = 110.0
 	label.offset_bottom = -37.0
 	add_child_autofree(label)
@@ -71,11 +71,15 @@ func test_default_zombie_speed_is_normal() -> void:
 	assert_eq(SettingsState.get_zombie_speed_multiplier(), 1.0)
 
 
-func test_zombie_speed_options_only_ever_slow_zombies_down() -> void:
-	var previous := 1.0
-	for multiplier in SettingsState.ZOMBIE_SPEED_MULTIPLIERS.slice(1):
-		assert_lt(multiplier, previous)
-		previous = multiplier
+# every named speed in Settings has to run from slowest to fastest
+func test_speed_names_go_from_slow_to_fast() -> void:
+	var menu := preload("res://scripts/ui/settings_menu.gd")
+	assert_eq(menu.PACE_NAMES.size(), SettingsState.ZOMBIE_SPEED_MULTIPLIERS.size())
+	var previous := 0.0
+	for index in menu.PACE_INDEXES:
+		assert_gt(SettingsState.ZOMBIE_SPEED_MULTIPLIERS[index], previous)
+		previous = SettingsState.ZOMBIE_SPEED_MULTIPLIERS[index]
+	assert_eq(menu.PACE_NAMES[menu.PACE_INDEXES.find(0)], "NORMAL")
 
 
 func test_zombie_speed_index_is_clamped() -> void:
@@ -111,7 +115,7 @@ func test_normal_word_text_keeps_the_scene_layout() -> void:
 	var label := _make_label()
 	WordLabelStyle.apply(label)
 	assert_eq(label.get_theme_font_size("normal_font_size"), SettingsState.WORD_FONT_SIZE)
-	assert_eq(label.offset_top, -72.0)
+	assert_eq(label.offset_top, -78.0)
 	assert_eq(label.offset_left, -110.0)
 	assert_eq(label.offset_right, 110.0)
 
@@ -122,7 +126,7 @@ func test_large_word_text_grows_up_and_wider_from_the_same_bottom_edge() -> void
 	WordLabelStyle.apply(label)
 	assert_eq(label.get_theme_font_size("normal_font_size"), SettingsState.LARGE_WORD_FONT_SIZE)
 	assert_eq(label.offset_bottom, -37.0)
-	assert_lt(label.offset_top, -72.0)
+	assert_lt(label.offset_top, -78.0)
 	assert_gt(label.offset_right - label.offset_left, 220.0)
 
 
@@ -158,3 +162,11 @@ func test_reduce_screen_shake_survives_save_and_load() -> void:
 	SettingsState.reduce_screen_shake = false
 	SettingsState.load_settings()
 	assert_true(SettingsState.reduce_screen_shake)
+
+
+func test_slower_zombies_hit_the_wall_softer_but_fast_ones_do_not_hit_harder() -> void:
+	assert_eq(SettingsState.get_wall_damage_multiplier(), 1.0, "normal speed is unchanged")
+	SettingsState.zombie_speed_index = 3
+	assert_lt(SettingsState.get_wall_damage_multiplier(), 0.25)
+	SettingsState.zombie_speed_index = 5
+	assert_eq(SettingsState.get_wall_damage_multiplier(), 1.0)

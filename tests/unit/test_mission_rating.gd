@@ -117,27 +117,25 @@ func test_every_medal_has_a_sprite_and_none_does_not() -> void:
 	assert_null(MissionRating.get_medal_texture(MissionRating.NONE))
 
 
-# the medal sprite is a node in the Mission Complete scene, sized up with sharp pixels
-func test_mission_complete_screen_has_a_sharp_medal_icon() -> void:
-	var overlay = load("res://scenes/ui/mission_success_overlay.tscn").instantiate()
+func test_result_screen_has_a_sharp_medal_icon() -> void:
+	var overlay = load("res://scenes/ui/mission_result.tscn").instantiate()
 	add_child_autofree(overlay)
-	assert_true(overlay.medal_icon is TextureRect)
+	overlay.show_win({"medal": MissionRating.GOLD, "base_gold": 50, "medal_bonus": 100, "accuracy_bonus": 0, "total_gold": 150}, [["KILLS", 20]], true)
+	assert_eq(overlay.medal_icon.texture, MissionRating.get_medal_texture(MissionRating.GOLD))
 	assert_eq(overlay.medal_icon.custom_minimum_size, Vector2(96, 96))
 	assert_eq(overlay.medal_icon.texture_filter, CanvasItem.TEXTURE_FILTER_NEAREST)
 
 
-# home base hides its medal icon until a mission with a medal is picked
-func test_home_base_medal_icon_starts_hidden() -> void:
-	var state: SceneState = load("res://scenes/ui/home_base.tscn").get_state()
-	var found := false
-	for node_index in state.get_node_count():
-		if state.get_node_name(node_index) != "BestMedalIcon":
-			continue
-		found = true
-		for property_index in state.get_node_property_count(node_index):
-			if state.get_node_property_name(node_index, property_index) == "visible":
-				assert_false(state.get_node_property_value(node_index, property_index))
-	assert_true(found, "BestMedalIcon should be a node in home_base.tscn")
+# the base only shows a medal on missions that have one
+func test_home_base_shows_medals_only_where_they_were_won() -> void:
+	ProgressionManager.best_medals = {}
+	ProgressionManager.set_best_medal(1, MissionRating.SILVER)
+	var base = load("res://scenes/ui/home_base.tscn").instantiate()
+	add_child_autofree(base)
+	assert_true(base.best_medal_icon.visible)
+	base._show_mission_details(base.mission_grid.get_child(1))
+	assert_false(base.best_medal_icon.visible)
+	ProgressionManager.best_medals = {}
 
 
 # types a word with an even gap between keys, starting at start_seconds

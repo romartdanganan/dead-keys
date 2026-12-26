@@ -14,6 +14,8 @@ const SAVE_PATH = "user://progression.cfg"
 var owned_abilities: Dictionary = {"spread_shot": true}
 # best medal won on each mission, mission number (int) -> medal name
 var best_medals: Dictionary = {}
+# the ability picked at the base, AbilityState reads it when the game starts
+var equipped_ability: String = "spread_shot"
 
 func _ready() -> void:
 	load_progression()
@@ -85,6 +87,7 @@ func save_progression() -> void:
 	config.set_value("progression", "highest_unlocked", highest_unlocked)
 	config.set_value("progression", "owned_abilities", owned_abilities)
 	config.set_value("progression", "best_medals", best_medals)
+	config.set_value("progression", "equipped_ability", equipped_ability)
 	config.save(SAVE_PATH)
 
 
@@ -99,6 +102,7 @@ func load_progression() -> void:
 	highest_unlocked = config.get_value("progression", "highest_unlocked", 1)
 	owned_abilities = config.get_value("progression", "owned_abilities", owned_abilities)
 	best_medals = config.get_value("progression", "best_medals", {})
+	equipped_ability = config.get_value("progression", "equipped_ability", "spread_shot")
 	gold_changed.emit(gold)
 	
 #DEV/DEBUG ONLY. wiped all of progression with no comfirmation.
@@ -109,6 +113,7 @@ func reset_progression() -> void:
 	highest_unlocked = 1
 	owned_abilities = {"spread_shot": true}
 	best_medals = {}
+	equipped_ability = "spread_shot"
 	save_progression()
 	gold_changed.emit(gold)
 

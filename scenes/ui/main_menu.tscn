@@ -7,90 +7,6 @@
 
 [sub_resource type="StyleBoxEmpty" id="StyleBoxEmpty_button_panel"]
 
-[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_start_normal"]
-bg_color = Color(0.58, 0.4, 0.24, 1)
-border_width_left = 4
-border_width_top = 4
-border_width_right = 4
-border_width_bottom = 4
-border_color = Color(0.32, 0.2, 0.11, 1)
-corner_radius_top_left = 10
-corner_radius_top_right = 10
-corner_radius_bottom_right = 10
-corner_radius_bottom_left = 10
-
-[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_start_pressed"]
-bg_color = Color(0.48, 0.32, 0.18, 1)
-border_width_left = 4
-border_width_top = 2
-border_width_right = 4
-border_width_bottom = 2
-border_color = Color(0.32, 0.2, 0.11, 1)
-corner_radius_top_left = 10
-corner_radius_top_right = 10
-corner_radius_bottom_right = 10
-corner_radius_bottom_left = 10
-
-[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_start_hover"]
-bg_color = Color(0.65, 0.46, 0.28, 1)
-border_width_left = 4
-border_width_top = 4
-border_width_right = 4
-border_width_bottom = 4
-border_color = Color(0.32, 0.2, 0.11, 1)
-corner_radius_top_left = 10
-corner_radius_top_right = 10
-corner_radius_bottom_right = 10
-corner_radius_bottom_left = 10
-
-[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_settings_normal"]
-bg_color = Color(0.58, 0.4, 0.24, 1)
-border_width_left = 4
-border_width_top = 4
-border_width_right = 4
-border_width_bottom = 4
-border_color = Color(0.32, 0.2, 0.11, 1)
-corner_radius_top_left = 10
-corner_radius_top_right = 10
-corner_radius_bottom_right = 10
-corner_radius_bottom_left = 10
-
-[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_settings_hover"]
-bg_color = Color(0.65, 0.46, 0.28, 1)
-border_width_left = 4
-border_width_top = 4
-border_width_right = 4
-border_width_bottom = 4
-border_color = Color(0.32, 0.2, 0.11, 1)
-corner_radius_top_left = 10
-corner_radius_top_right = 10
-corner_radius_bottom_right = 10
-corner_radius_bottom_left = 10
-
-[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_quit_normal"]
-bg_color = Color(0.58, 0.4, 0.24, 1)
-border_width_left = 4
-border_width_top = 4
-border_width_right = 4
-border_width_bottom = 4
-border_color = Color(0.32, 0.2, 0.11, 1)
-corner_radius_top_left = 10
-corner_radius_top_right = 10
-corner_radius_bottom_right = 10
-corner_radius_bottom_left = 10
-
-[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_quit_hover"]
-bg_color = Color(0.65, 0.46, 0.28, 1)
-border_width_left = 4
-border_width_top = 4
-border_width_right = 4
-border_width_bottom = 4
-border_color = Color(0.32, 0.2, 0.11, 1)
-corner_radius_top_left = 10
-corner_radius_top_right = 10
-corner_radius_bottom_right = 10
-corner_radius_bottom_left = 10
-
 [node name="MainMenu" type="Control" unique_id=609459095]
 layout_mode = 3
 anchors_preset = 15
@@ -228,9 +144,6 @@ theme_override_constants/separation = 8
 [node name="StartButton" type="Button" parent="MainMargin/MainLayout/LeftMenu/ButtonPanel/ButtonMargin/ButtonList" unique_id=996742776]
 custom_minimum_size = Vector2(260, 78)
 layout_mode = 2
-theme_override_styles/normal = SubResource("StyleBoxFlat_start_normal")
-theme_override_styles/pressed = SubResource("StyleBoxFlat_start_pressed")
-theme_override_styles/hover = SubResource("StyleBoxFlat_start_hover")
 
 [node name="StartButtonLabels" type="VBoxContainer" parent="MainMargin/MainLayout/LeftMenu/ButtonPanel/ButtonMargin/ButtonList/StartButton" unique_id=582980287]
 layout_mode = 1
@@ -264,10 +177,6 @@ layout_mode = 2
 theme_override_colors/font_color = Color(1, 1, 1, 1)
 theme_override_colors/font_disabled_color = Color(1, 1, 1, 0.6)
 theme_override_font_sizes/font_size = 26
-theme_override_styles/normal = SubResource("StyleBoxFlat_settings_normal")
-theme_override_styles/pressed = SubResource("StyleBoxFlat_settings_normal")
-theme_override_styles/hover = SubResource("StyleBoxFlat_settings_hover")
-theme_override_styles/disabled = SubResource("StyleBoxFlat_settings_normal")
 text = "ENDLESS MODE"
 
 [node name="SettingsButton" type="Button" parent="MainMargin/MainLayout/LeftMenu/ButtonPanel/ButtonMargin/ButtonList" unique_id=1464386404]
@@ -276,10 +185,6 @@ layout_mode = 2
 theme_override_colors/font_color = Color(1, 1, 1, 1)
 theme_override_colors/font_disabled_color = Color(1, 1, 1, 0.6)
 theme_override_font_sizes/font_size = 26
-theme_override_styles/normal = SubResource("StyleBoxFlat_settings_normal")
-theme_override_styles/pressed = SubResource("StyleBoxFlat_settings_normal")
-theme_override_styles/hover = SubResource("StyleBoxFlat_settings_hover")
-theme_override_styles/disabled = SubResource("StyleBoxFlat_settings_normal")
 text = "SETTINGS"
 
 [node name="How To Play" type="Button" parent="MainMargin/MainLayout/LeftMenu/ButtonPanel/ButtonMargin/ButtonList" unique_id=1733238700]
@@ -288,10 +193,6 @@ layout_mode = 2
 theme_override_colors/font_color = Color(1, 1, 1, 1)
 theme_override_colors/font_disabled_color = Color(1, 1, 1, 0.6)
 theme_override_font_sizes/font_size = 26
-theme_override_styles/normal = SubResource("StyleBoxFlat_settings_normal")
-theme_override_styles/pressed = SubResource("StyleBoxFlat_settings_normal")
-theme_override_styles/hover = SubResource("StyleBoxFlat_settings_hover")
-theme_override_styles/disabled = SubResource("StyleBoxFlat_settings_normal")
 text = "HOW TO PLAY"
 
 [node name="QuitButton" type="Button" parent="MainMargin/MainLayout/LeftMenu/ButtonPanel/ButtonMargin/ButtonList" unique_id=1751942493]
@@ -299,9 +200,6 @@ custom_minimum_size = Vector2(260, 70)
 layout_mode = 2
 theme_override_colors/font_color = Color(1, 1, 1, 1)
 theme_override_font_sizes/font_size = 26
-theme_override_styles/normal = SubResource("StyleBoxFlat_quit_normal")
-theme_override_styles/pressed = SubResource("StyleBoxFlat_quit_normal")
-theme_override_styles/hover = SubResource("StyleBoxFlat_quit_hover")
 text = "QUIT"
 
 [node name="RightSpacer" type="Control" parent="MainMargin/MainLayout" unique_id=156603675]

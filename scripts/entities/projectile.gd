@@ -102,6 +102,8 @@ func _try_damage_target(target: Node) -> void:
 	if target is Zombie and target.current_state == Zombie.State.DEAD:
 		return
 
+	if target is Zombie:
+		target.last_hit_direction = direction
 	target.take_damage(damage)
 
 	if target is Zombie:

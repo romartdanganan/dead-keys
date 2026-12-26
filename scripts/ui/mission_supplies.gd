@@ -4,7 +4,7 @@ const SupplySlotRow := preload("res://scripts/ui/supply_slot_row.gd")
 const SupplyCardRow := preload("res://scripts/ui/supply_card_row.gd")
 
 @onready var gold_label: Label = $MainMargin/MainLayout/TopBar/GoldPanel/GoldMargin/GoldContent/GoldLabel
-@onready var slots_container: VBoxContainer = $MainMargin/MainLayout/HubContent/SlotsPanel/SlotsMargin/SlotsContent/SlotsList
+@onready var slots_container: BoxContainer = $MainMargin/MainLayout/HubContent/SlotsPanel/SlotsMargin/SlotsContent/SlotsList
 @onready var cards_container: GridContainer = $MainMargin/MainLayout/HubContent/CardsArea/CardsContainer
 
 var slot_rows: Array[SupplySlotRow] = []
@@ -35,13 +35,25 @@ func _ready() -> void:
 	_refresh_slots()
 	_refresh_cards()
 
-func _input(event):
-	if event is InputEventMouseButton:
-		if event.button_index == MOUSE_BUTTON_LEFT and event.pressed:
-			if get_viewport().gui_get_hovered_control() is Button:
-				Audio.play("click")
-			else:
-				Audio.play("thud",-15)
+	Device.layout_changed.connect(_lay_out)
+	_lay_out()
+
+
+# on an upright phone the three slots sit in a row above the crates
+func _lay_out() -> void:
+	var tall := Device.portrait
+	$MainMargin/MainLayout/HubContent.vertical = tall
+	slots_container.vertical = not tall
+	for row in slot_rows:
+		row.custom_minimum_size.x = 170.0 if tall else 210.0
+	if Device.touch:
+		$MainMargin/MainLayout/FooterLabel.text = "Tap a crate button during a mission to call it"
+
+
+func _input(event: InputEvent) -> void:
+	if event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT and event.pressed:
+		if get_viewport().gui_get_hovered_control() is Button:
+			Audio.play("click")
 
 func _on_gold_changed(new_gold: int) -> void:
 	$MainMargin/MainLayout/TopBar/GoldPanel/GoldMargin/GoldContent/GoldLabel.text = "GOLD: %d" % new_gold

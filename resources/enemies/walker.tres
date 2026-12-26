@@ -2,8 +2,12 @@
 
 [ext_resource type="Script" uid="uid://sylq37045jm3" path="res://scripts/resources/enemy_type_def.gd" id="1"]
 
+[ext_resource type="Texture2D" path="res://assets/art/enemies/walker.png" id="9_sheet"]
+
 [resource]
 script = ExtResource("1")
 enemy_id = "walker"
 display_name = "Walker"
 speed = 30.0
+sheet = ExtResource("9_sheet")
+silhouette_modulate = Color(0.494, 0.659, 0.345, 1)

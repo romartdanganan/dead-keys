@@ -1,13 +1,33 @@
 # Dead Keys
 
-**Dead Keys** is a top-down typing and shooting game built in **Godot 4.7** by
-Romart Danganan, William Johnston, Nicole Lai and Josiah Natanielu for CGRA 359.
+**Dead Keys** is a typing defence game built in **Godot 4.7**. Zombies walk
+towards your base from every side of the screen. Type the words over them to
+load your gun, then aim and shoot before they tear down the wall.
 
-Zombies walk towards your base from every side of the screen. Type the word
-above a zombie to load ammunition, then aim with the mouse and fire to stop
-them before they break the wall.
+**[Play it in your browser](https://romart-danganan.vercel.app/dead-keys/)** on a
+computer or a phone, with nothing to install.
 
-![The Dead Keys main menu, with the home base, zombie hands and a sign saying keep typing, keep fighting](images/milestone3/01_main_menu.png)
+![A mission in the suburbs, with words over the zombies and the base in the middle](images/web/mission.png)
+
+## Where it came from
+
+I like being able to type fast, and I wanted to make a fun game out of it. That
+was the idea I brought to CGRA 359 at Victoria University of Wellington, and
+William Johnston, Nicole Lai and Josiah Natanielu joined me to build it. The
+version we handed in is kept as it was under the tag
+[`university-version`](https://github.com/romartdanganan/dead-keys/tree/university-version).
+
+This is my later version, built on the team's game. The typing,
+ammunition, zombies, waves, boss fight, abilities, upgrades, supplies, medals
+and saving are the team's work. What I changed afterwards:
+
+- **Plays in a browser**, with its own on-screen keyboard on phones.
+- **New maps, zombies, base, sound effects and music.**
+- **Clearer screens:** a new mission HUD, drawn icons for every ability, and home
+  base screens that also fit a phone.
+- **Fairer waves.** There is a limit on how many zombies come at once, a cleared
+  screen brings the next ones sooner, and words start with different letters
+  where possible.
 
 ## What is in the game
 
@@ -25,7 +45,8 @@ them before they break the wall.
   Fortified Wall, Extra Life, Jam Duration and Mistake Leniency.
 - **Medals:** Bronze, Silver or Gold for each mission from typing accuracy,
   wall health left and lives lost. The best medal is saved.
-- **Settings:** audio, gameplay, display, key rebinding and an Accessibility tab.
+- **Settings:** zombie speed, hold to fire, mistake penalties, sound, comfort
+  options and key rebinding.
 
 # Build and Run Instructions
 
@@ -35,17 +56,12 @@ Install:
 
 - **Godot 4.7**
 - **Git**
-- **Git LFS**
-
-Git LFS is required for binary assets such as images and audio.
 
 ## Clone the repository
 
 ```bash
-git lfs install
 git clone https://github.com/romartdanganan/dead-keys.git
 cd dead-keys
-git lfs pull
 ```
 
 If the repository is already cloned and you want the stable branch:
@@ -53,7 +69,6 @@ If the repository is already cloned and you want the stable branch:
 ```bash
 git checkout main
 git pull origin main
-git lfs pull
 ```
 
 ## Open the project
@@ -79,44 +94,58 @@ Game flow:
 
 ```text
 Main Menu
-→ Start: Home Base (Upgrades, Abilities, Supplies, mission table)
-→ Mission 1, 2 or 3
-→ Mission Complete (medal and gold) or Mission Failed
-→ back to Home Base or on to the Next Mission
+→ Start: Home Base (upgrades, mission supplies, ability loadout, mission map)
+→ Launch mission
+→ Mission complete (medal and gold) or Mission failed
+→ Next mission, or back to Home Base to spend gold
 
 Main Menu
-→ Endless
-→ Endless game over screen (score, best score, accuracy, WPM)
+→ Endless mode
+→ Score, best score, accuracy and words per minute
 ```
 
 Progress, settings and Endless scores save automatically to the Godot `user://`
 folder.
 
+## Build the browser version
+
+```bash
+GODOT=/path/to/godot tools/export_web.sh
+```
+
+This needs the Godot 4.7 export templates. The result is a normal static site
+in `build/web/` that any web host can serve. The engine file is stored gzipped
+and unpacked by `web/shell.html`, so the whole game is a 12 MB download.
+
 ## Controls
 
 | Input | Action |
 |---|---|
-| Keyboard letters | Type the words above zombies and supply crates |
-| Mouse movement | Aim the crosshair |
-| Left mouse button | Fire toward the cursor (rebindable in Settings) |
-| Right mouse button | Fire your charged ability toward the cursor (rebindable in Settings) |
+| Keyboard letters | Type the words over zombies to load bullets, and over supply crates to claim them |
+| Mouse | Aim |
+| Left click | Fire (rebindable in Settings) |
+| Right click | Use the charged ability (rebindable in Settings) |
+| Backspace | Start the word again |
 | 1, 2, 3 | Call in the supply in that slot (rebindable in Settings) |
 | Escape | Pause |
 
+On a phone, held upright, type on the keyboard on the screen and tap a zombie to
+aim and fire at it.
+
 ### Accessibility
 
-The **Accessibility** tab in Settings is aimed at slower or newer typists.
 Every option saves between sessions and can be changed mid mission from the
 Pause menu.
 
 | Option | Effect |
 |---|---|
-| Zombie Speed | Normal, 85%, 70% or 55% movement speed for every zombie |
-| Longer Crate Timer | Supply crates stay for 12 seconds instead of 8 |
-| Large Word Text | Words above zombies and crates use bigger text |
-| Hold To Fire | Holding the fire button keeps shooting at your fire rate |
-| Reduce Flashing | Hit flashes are turned off and warnings use a steady colour |
-| Reduce Screen Shake | Turns off the camera shake on wall hits, lost lives and boss moments |
+| Zombie speed | Six speeds, from 40% to 175%. Slower zombies also do less damage |
+| Mistake penalties | Wrong letters can cost nothing |
+| Large words | Bigger text over zombies and crates |
+| Less flashing | No hit flashes, and warnings use a steady colour |
+| Less screen shake | No camera shake |
+| Longer crate timer | Supply crates stay for 12 seconds instead of 8 |
+| Hold to fire | Holding the button keeps shooting |
 
 ### Developer debug keys (editor only)
 
@@ -131,8 +160,6 @@ in exported builds.
 | F6 | Mission | Add ammunition |
 | F7 | Mission | Consume ammunition |
 | G | Home Base | Add 50 gold |
-| H | Home Base | Try to spend 10000 gold |
-| S | Home Base | Save progression |
 | R | Home Base | Reset all progression and tutorial callouts |
 | U | Home Base | Unlock the next mission |
 
@@ -162,8 +189,8 @@ When a word is completed:
 ```text
 complete word
 → gain ammunition (1 to 4 bullets by word length)
-→ the same living zombie receives a new unique word
-→ the zombie remains alive until shot
+→ the zombie receives a new unique word
+→ aim and fire the bullets at any zombie
 ```
 
 ## Mistakes and weapon jams
@@ -173,14 +200,14 @@ complete word
 - While jammed, firing is disabled.
 - Mistakes made during the jam still remove ammunition.
 - Mistakes made during the jam do not build toward another jam.
-- The mistake system can be turned off in the Gameplay tab of Settings.
+- The mistake system can be turned off in Settings.
 
 ## Known limitations
 
-- The ability cards and some supply slots still use placeholder icons.
 - Zombies can walk under the HUD panels near the screen edges.
 - Debug controls are still in the code but only work when run from the editor.
-- See `milestone3.md` for the full known issues list.
+- `GDD.md`, `Dead_Keys_TechSpec.md` and the milestone files describe the
+  university version.
 
 # Technical Tests and Playtesting
 
@@ -229,7 +256,7 @@ under:
 tests/unit/
 ```
 
-There are 299 test functions across 33 test scripts, covering the typing,
+There are 308 tests across 33 test scripts, covering the typing,
 ammo, weapon, abilities, projectiles, zombies, spawning, missions, boss fight,
 Endless mode, medals, settings, saving and word lists. Tests that touch save
 files back them up first and restore them afterwards.
@@ -329,6 +356,8 @@ Brief description of work (#issue_number)
 
 ## Images or audio are missing
 
+Only the `university-version` tag needs Git LFS. After checking it out, run:
+
 ```bash
 git lfs install
 git lfs pull
@@ -354,10 +383,12 @@ Open the project using **Godot 4.7**.
 
 - **Team:** Romart Danganan, William Johnston, Nicole Lai and Josiah Natanielu.
 - **Art:** HUD icons, supply crates, coin and medals by Romart Danganan. Main
-  Menu and Home Base backgrounds and logos by Romart's partner. Cat and dog
-  zombie sprite sheets by Nicole Lai.
-- **Audio:** audio system by Josiah Natanielu, with placeholder sound effects
-  and music he gathered under `assets/audio/temp_sounds/`.
+  menu and home base backgrounds and logos drawn by hand by Romart's partner.
+  The maps, zombies, gun, base and ability icons in this version are not hand
+  drawn, they are generated by code in `tools/make_sprites.py`. The university version used cat and dog sprite
+  sheets added by Nicole Lai.
+- **Audio:** audio system by Josiah Natanielu. The sounds and music in this
+  version are generated by code in `tools/make_sounds.py`.
 - **Fonts:** Jersey 10 and VT323 (SIL Open Font License).
 - **Testing:** [GUT](https://github.com/bitwes/Gut) by bitwes.
 

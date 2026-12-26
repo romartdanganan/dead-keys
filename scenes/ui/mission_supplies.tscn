@@ -1,7 +1,6 @@
 [gd_scene format=3 uid="uid://skrc6sdvsq2t"]
 
 [ext_resource type="Script" uid="uid://cpydkoilm8gcn" path="res://scripts/ui/mission_supplies.gd" id="1_supplies"]
-[ext_resource type="Texture2D" uid="uid://dtxygfe036xnp" path="res://icon.svg" id="2_icon"]
 [ext_resource type="PackedScene" path="res://scenes/ui/supply_slot_row.tscn" id="3_slot"]
 [ext_resource type="PackedScene" path="res://scenes/ui/supply_card_row.tscn" id="4_card"]
 [ext_resource type="Texture2D" path="res://assets/sprites/coin.png" id="5_coin"]
@@ -9,18 +8,6 @@
 
 [sub_resource type="StyleBoxFlat" id="StyleBoxFlat_topbar_normal"]
 bg_color = Color(0.58, 0.4, 0.24, 1)
-border_width_left = 3
-border_width_top = 3
-border_width_right = 3
-border_width_bottom = 3
-border_color = Color(0.32, 0.2, 0.11, 1)
-corner_radius_top_left = 10
-corner_radius_top_right = 10
-corner_radius_bottom_right = 10
-corner_radius_bottom_left = 10
-
-[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_topbar_hover"]
-bg_color = Color(0.65, 0.46, 0.28, 1)
 border_width_left = 3
 border_width_top = 3
 border_width_right = 3
@@ -76,7 +63,7 @@ layout_mode = 2
 layout_mode = 2
 size_flags_horizontal = 3
 size_flags_vertical = 1
-theme_override_font_sizes/font_size = 30
+theme_override_font_sizes/font_size = 38
 text = "MISSION SUPPLIES"
 vertical_alignment = 1
 
@@ -113,12 +100,10 @@ text = "GOLD: 0"
 [node name="BackButton" type="Button" parent="MainMargin/MainLayout/TopBar" unique_id=1251318318]
 custom_minimum_size = Vector2(130, 60)
 layout_mode = 2
-theme_override_styles/normal = SubResource("StyleBoxFlat_topbar_normal")
-theme_override_styles/hover = SubResource("StyleBoxFlat_topbar_hover")
 theme_override_colors/font_color = Color(1, 1, 1, 1)
 text = "BACK"
 
-[node name="HubContent" type="HBoxContainer" parent="MainMargin/MainLayout" unique_id=861019601]
+[node name="HubContent" type="BoxContainer" parent="MainMargin/MainLayout" unique_id=861019601]
 layout_mode = 2
 size_flags_vertical = 3
 theme_override_constants/separation = 30
@@ -144,7 +129,7 @@ theme_override_font_sizes/font_size = 20
 text = "PRE-MISSION LOADOUT"
 horizontal_alignment = 1
 
-[node name="SlotsList" type="VBoxContainer" parent="MainMargin/MainLayout/HubContent/SlotsPanel/SlotsMargin/SlotsContent" unique_id=142097133]
+[node name="SlotsList" type="BoxContainer" parent="MainMargin/MainLayout/HubContent/SlotsPanel/SlotsMargin/SlotsContent" unique_id=142097133]
 layout_mode = 2
 theme_override_constants/separation = 12
 

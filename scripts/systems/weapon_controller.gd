@@ -61,12 +61,15 @@ func _process(delta: float) -> void:
 		0.0
 	)
 
-	look_at(get_global_mouse_position())
+	# on a phone the gun stays where the last tap pointed it
+	if not Device.touch:
+		look_at(get_global_mouse_position())
 
 # normal shot, never uses the ability charge
 func try_fire(target_position: Vector2) -> bool:
 	if not _take_shot():
 		return false
+	look_at(target_position)
 	_spawn_projectile(target_position)
 	Audio.play("shoot")
 	return true
@@ -79,6 +82,7 @@ func try_fire_ability(target_position: Vector2) -> bool:
 		return false
 	if not _take_shot():
 		return false
+	look_at(target_position)
 
 	match AbilityState.equipped_ability_id:
 		"spread_shot":

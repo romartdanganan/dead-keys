@@ -1,6 +1,5 @@
 [gd_scene format=3 uid="uid://k1bityq7o6hv"]
 
-[ext_resource type="Texture2D" uid="uid://dtxygfe036xnp" path="res://icon.svg" id="1_tetin"]
 [ext_resource type="Script" uid="uid://ct64nm1vvpbw1" path="res://scripts/ui/mission_card.gd" id="1_uwixq"]
 
 [sub_resource type="StyleBoxFlat" id="StyleBoxFlat_card_normal"]
@@ -34,6 +33,7 @@ offset_bottom = 8.0
 theme_override_styles/normal = SubResource("StyleBoxFlat_card_normal")
 theme_override_styles/pressed = SubResource("StyleBoxFlat_card_normal")
 theme_override_styles/hover = SubResource("StyleBoxFlat_card_hover")
+theme_override_styles/disabled = SubResource("StyleBoxFlat_card_normal")
 script = ExtResource("1_uwixq")
 
 [node name="CardMargin" type="MarginContainer" parent="." unique_id=1349537567]
@@ -59,9 +59,9 @@ custom_minimum_size = Vector2(0, 82)
 layout_mode = 2
 size_flags_vertical = 3
 mouse_filter = 2
-texture = ExtResource("1_tetin")
 expand_mode = 1
 stretch_mode = 5
+texture_filter = 1
 
 [node name="MissionNameLabel" type="Label" parent="CardMargin/CardContent" unique_id=607482681]
 custom_minimum_size = Vector2(0, 40)
@@ -78,21 +78,40 @@ layout_mode = 1
 anchors_preset = 15
 anchor_right = 1.0
 anchor_bottom = 1.0
+offset_left = 8.0
+offset_top = 8.0
+offset_right = -8.0
+offset_bottom = -50.0
 grow_horizontal = 2
 grow_vertical = 2
 mouse_filter = 2
-color = Color(0, 0, 0, 0.215686)
+color = Color(0.1, 0.08, 0.12, 0.5)
 
 [node name="LockCentre" type="CenterContainer" parent="LockOverlay" unique_id=1886991865]
 layout_mode = 1
 anchors_preset = 15
 anchor_right = 1.0
 anchor_bottom = 1.0
+mouse_filter = 2
 grow_horizontal = 2
 grow_vertical = 2
 
 [node name="LockLabel" type="Label" parent="LockOverlay/LockCentre" unique_id=1997341151]
 layout_mode = 2
-text = "LOCKED🔒"
+text = "LOCKED"
 horizontal_alignment = 1
 vertical_alignment = 1
+
+[node name="Medal" type="TextureRect" parent="."]
+layout_mode = 1
+anchors_preset = 1
+anchor_left = 1.0
+anchor_right = 1.0
+offset_left = -36.0
+offset_top = -12.0
+offset_right = 12.0
+offset_bottom = 36.0
+mouse_filter = 2
+texture_filter = 1
+expand_mode = 1
+stretch_mode = 5

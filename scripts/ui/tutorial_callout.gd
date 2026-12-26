@@ -14,6 +14,19 @@ var _showing: bool = false
 
 func _ready() -> void:
 	panel.modulate.a = 0.0
+	Device.layout_changed.connect(_lay_out)
+	_lay_out()
+
+
+# sits above the bottom panels, and above the keyboard on a phone
+func _lay_out() -> void:
+	if not is_inside_tree():
+		return
+	var half := minf(340.0, panel.get_viewport_rect().size.x / 2.0 - 12.0)
+	panel.offset_left = -half
+	panel.offset_right = half
+	panel.offset_bottom = -Device.keyboard_height - 100.0
+	panel.offset_top = panel.offset_bottom
 
 
 func show_callout(text: String) -> void:

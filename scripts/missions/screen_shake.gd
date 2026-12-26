@@ -12,6 +12,12 @@ var _zoom_tween: Tween
 @onready var _home_position: Vector2 = position
 
 
+# where the view rests, moved up on phones so the base sits above the keyboard
+func set_home(point: Vector2) -> void:
+	_home_position = point
+	position = point
+
+
 func add_trauma(amount: float) -> void:
 	if SettingsState.reduce_screen_shake:
 		return
@@ -34,7 +40,8 @@ func focus_on(point: Vector2, zoom_level: float, seconds: float) -> Tween:
 	var half_view := get_viewport_rect().size / (2.0 * zoom_level)
 	var screen := get_viewport_rect().size
 	# kept inside the screen so the zoomed view never shows past the background
-	var target := Vector2(clampf(point.x, half_view.x, screen.x - half_view.x), clampf(point.y, half_view.y, screen.y - half_view.y))
+	var room := screen / 2.0 - half_view
+	var target := point.clamp(_home_position - room, _home_position + room)
 	_zoom_tween = create_tween().set_ignore_time_scale(true).set_parallel(true)
 	_zoom_tween.tween_property(self, "position", target, seconds).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_OUT)
 	_zoom_tween.tween_property(self, "zoom", Vector2.ONE * zoom_level, seconds).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_OUT)

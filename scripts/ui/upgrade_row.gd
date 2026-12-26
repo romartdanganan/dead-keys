@@ -20,6 +20,7 @@ signal buy_pressed(track_id: String)
 
 
 func _ready() -> void:
+	Device.layout_changed.connect(refresh)
 	refresh()
 
 
@@ -47,6 +48,14 @@ func refresh() -> void:
 		cost_label.text = "COST: %d GOLD" % cost
 		buy_button.text = "UPGRADE"
 		buy_button.disabled = not ProgressionManager.can_afford(cost)
+
+	# five columns do not fit an upright phone, so level and cost go under the others
+	level_label.visible = not Device.portrait
+	cost_label.visible = not Device.portrait
+	value_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART if Device.portrait else TextServer.AUTOWRAP_OFF
+	if Device.portrait:
+		name_label.text += "\n" + level_label.text
+		value_label.text = "%s%s\n%s" % [str(current_value), track.unit_suffix, cost_label.text]
 
 
 func _on_buy_button_pressed() -> void:

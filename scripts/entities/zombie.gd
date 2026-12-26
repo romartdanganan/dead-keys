@@ -13,10 +13,6 @@ signal damaged(zombie: Zombie)
 enum State { SPAWN, APPROACH, SUPPORT, ATTACK, DEAD, FROZEN }
 
 @export var enemy_type: EnemyTypeDef
-@export var debug_show_support_radius: bool = false:
-	set(value):
-		debug_show_support_radius = value
-		queue_redraw()
 
 var current_state: State = State.APPROACH
 var health: float = 0.0
@@ -28,7 +24,6 @@ var current_word: String = "" #TODO: Under the assumption an external system wil
 var is_pooled: bool = false
 var _time_alive: float = 0.0
 var _support_target: Zombie = null
-var _support_log_accumulator: float = 0.0
 var allowed_buckets: Array[int] = [] #words handling
 
 
@@ -38,8 +33,12 @@ var allowed_buckets: Array[int] = [] #words handling
 @onready var freeze_timer: Timer = $FreezeTimer
 @onready var sprite: Sprite2D = $ZombieSprite2D
 @onready var zombie_sprite: Sprite2D = $ZombieSprite2D
-# sprite size set in zombie.tscn, per-type silhouette scale multiplies on top
-@onready var _base_sprite_scale: Vector2 = $ZombieSprite2D.scale
+@onready var shadow: Sprite2D = $Shadow
+# the way the last bullet was going, so a zombie falls away from the gun
+var last_hit_direction: Vector2 = Vector2.ZERO
+var _jolt_tween: Tween
+const FRAMES_PER_SHEET: int = 7
+const SPRITE_SCALE: Vector2 = Vector2(2, 2)
 @onready var word_label: RichTextLabel = $WordLabel
 @onready var animation_player: AnimationPlayer = $AnimationPlayer
 
@@ -69,18 +68,20 @@ func _ready() -> void:
 	animation_player.animation_finished.connect(_on_animation_finished)
 	if enemy_type:
 		health = enemy_type.health
+		_join_commanders()
 
 func setup(type: EnemyTypeDef, wall: Node2D, contact_radius: float = WALL_CONTACT_DISTANCE) -> void:
 	enemy_type = type
 	health = type.health
 	wall_target = wall
-	wall_contact_radius = maxf(contact_radius, WALL_CONTACT_DISTANCE)
+	wall_contact_radius = maxf(contact_radius, WALL_CONTACT_DISTANCE) + type.reach
+	last_hit_direction = Vector2.ZERO
+	_join_commanders()
 	# a pooled zombie must not keep the pace of its last spawn spot
 	travel_scale = 1.0
 	current_word = ""
 	_time_alive = 0.0
 	_support_target = null
-	_support_log_accumulator = 0.0
 	seconds_since_damaged = INF
 	# pooled zombies must not keep sliding from a previous life
 	_knockback_remaining = 0.0
@@ -102,43 +103,88 @@ func setup(type: EnemyTypeDef, wall: Node2D, contact_radius: float = WALL_CONTAC
 	queue_redraw()
 	_enter_state(State.APPROACH)
 
-func _draw() -> void:
-	if not debug_show_support_radius or enemy_type == null:
-		return
-	if enemy_type.special_behaviour_tag != EnemyTypeDef.BEHAVIOUR_MEDIC:
-		return
-	draw_circle(Vector2.ZERO, enemy_type.support_radius, Color(0.2, 0.95, 0.75, 0.12))
-	draw_arc(Vector2.ZERO, enemy_type.support_radius, 0.0, TAU, 96, Color(0.2, 0.95, 0.75, 0.9), 2.0)
+# every zombie asks who is speeding it up on every step, so commanders get a short list of their own
+func _join_commanders() -> void:
+	if enemy_type.special_behaviour_tag == EnemyTypeDef.BEHAVIOUR_COMMANDER:
+		add_to_group("commanders")
+	elif is_in_group("commanders"):
+		remove_from_group("commanders")
 
-# flips the art so it always faces the wall, cat art faces left and dog art faces right
+
+# medics and commanders show who they are helping, wounded tough zombies show what is left
+func _draw() -> void:
+	if enemy_type == null or current_state == State.DEAD:
+		return
+	var tag := enemy_type.special_behaviour_tag
+	if tag == EnemyTypeDef.BEHAVIOUR_MEDIC or tag == EnemyTypeDef.BEHAVIOUR_COMMANDER:
+		var colour := enemy_type.word_label_border_color
+		draw_circle(Vector2.ZERO, enemy_type.support_radius, Color(colour, 0.06))
+		draw_arc(Vector2.ZERO, enemy_type.support_radius, 0.0, TAU, 64, Color(colour, 0.35), 2.0)
+	if health < enemy_type.health and enemy_type.health > 40.0:
+		var size := get_art_size()
+		var bar := Rect2(-30, size.y / 2.0 + 4.0, 60, 8)
+		draw_rect(bar.grow(2), Color(0.09, 0.07, 0.1))
+		draw_rect(Rect2(bar.position, Vector2(bar.size.x * health / enemy_type.health, bar.size.y)), Color(0.93, 0.33, 0.3))
+
+
+# flips the art so it always faces the wall, every sheet is drawn facing right
 func _update_facing() -> void:
 	if wall_target == null:
 		return
-	var left_of_wall := global_position.x < wall_target.global_position.x
-	var faces_right := enemy_type != null and enemy_type.art_faces_right
-	zombie_sprite.flip_h = left_of_wall != faces_right
+	zombie_sprite.flip_h = global_position.x > wall_target.global_position.x
 
 
-# plays this type's art set, e.g. "walk" becomes "dog_walk" for the runner
+# restarts the walk or death from its first frame, undoing whatever the last death did to the sprite
 func _play_art_animation(anim_name: String) -> void:
-	var prefix := enemy_type.animation_prefix if enemy_type != null else ""
-	# frame 0 exists on every sheet, so swapping sheets never lands on a missing frame
-	zombie_sprite.frame = 0
-	animation_player.play(prefix + anim_name)
-	# applies the sheet straight away so a reused zombie never shows the old art for a frame
+	if _jolt_tween != null:
+		_jolt_tween.kill()
+	zombie_sprite.position = Vector2.ZERO
+	zombie_sprite.rotation = 0.0
+	zombie_sprite.offset = Vector2.ZERO
+	zombie_sprite.scale = SPRITE_SCALE
+	shadow.modulate = Color.WHITE
+	animation_player.play(anim_name)
+	# applies the first frame straight away so a reused zombie never shows an old one
 	animation_player.advance(0)
+	if anim_name == "walk":
+		# out of step with each other, a crowd marching in time looks like copies
+		animation_player.seek(randf() * animation_player.current_animation_length, true)
+
 
 func _apply_visual_identity() -> void:
 	if enemy_type == null:
 		return
-	zombie_sprite.scale = _base_sprite_scale * enemy_type.silhouette_scale
-	zombie_sprite.modulate = enemy_type.silhouette_modulate
+	if enemy_type.sheet != null:
+		zombie_sprite.texture = enemy_type.sheet
+	zombie_sprite.hframes = FRAMES_PER_SHEET
+	zombie_sprite.modulate = Color.WHITE
+	var size := get_art_size()
+	shadow.position = Vector2(0, size.y / 2.0 - 5.0)
+	shadow.scale = Vector2.ONE * size.x / 48.0
+	# bigger bodies are easier to hit with the mouse
+	collision_shape.set_deferred("scale", Vector2.ONE * size.x / 96.0)
 	var label_style := StyleBoxFlat.new()
 	label_style.bg_color = Color(0.02, 0.02, 0.02, 0.75)
 	label_style.border_color = enemy_type.word_label_border_color
 	label_style.set_border_width_all(3)
 	label_style.set_corner_radius_all(4)
 	word_label.add_theme_stylebox_override("normal", label_style)
+
+# size of one drawn frame on screen
+func get_art_size() -> Vector2:
+	if zombie_sprite.texture == null:
+		return Vector2(96, 96)
+	return Vector2(zombie_sprite.texture.get_width() / float(zombie_sprite.hframes), zombie_sprite.texture.get_height()) * SPRITE_SCALE
+
+
+# the sprite kicks back from a hit or lunges at the wall, the zombie itself does not move
+func _jolt(offset: Vector2, out_seconds: float, back_seconds: float) -> void:
+	if _jolt_tween != null:
+		_jolt_tween.kill()
+	_jolt_tween = create_tween()
+	_jolt_tween.tween_property(zombie_sprite, "position", offset, out_seconds).set_ease(Tween.EASE_OUT)
+	_jolt_tween.tween_property(zombie_sprite, "position", Vector2.ZERO, back_seconds).set_ease(Tween.EASE_IN_OUT)
+
 
 func _physics_process(delta: float) -> void:
 	seconds_since_damaged += delta
@@ -227,21 +273,7 @@ func _process_support(delta: float) -> void:
 	# so freshly hit zombies are only healed once the player stops hitting them
 	if _support_target.seconds_since_damaged < enemy_type.heal_delay:
 		return
-	var healed_amount := _support_target.heal(enemy_type.heal_per_second * delta)
-	_support_log_accumulator += healed_amount
-	if _support_log_accumulator >= 1.0:
-		print(
-			"Medic healed ",
-			_support_target.enemy_type.display_name,
-			" for ",
-			_support_log_accumulator,
-			" HP (target health: ",
-			_support_target.health,
-			"/",
-			_support_target.get_max_health(),
-			")"
-		)
-		_support_log_accumulator = 0.0
+	_support_target.heal(enemy_type.heal_per_second * delta)
 
 func _find_support_target() -> Zombie:
 	if enemy_type == null:
@@ -275,7 +307,7 @@ func get_movement_speed() -> float:
 	if enemy_type == null:
 		return 0.0
 	var movement_speed := enemy_type.speed * travel_scale
-	for node in get_tree().get_nodes_in_group("zombies"):
+	for node in get_tree().get_nodes_in_group("commanders"):
 		var commander := node as Zombie
 		if commander == null or commander == self or commander.current_state == State.DEAD:
 			continue
@@ -296,7 +328,6 @@ func _enter_state(new_state: State) -> void:
 		State.SUPPORT:
 			attack_timer.stop()
 			velocity = Vector2.ZERO
-			_support_log_accumulator = 0.0
 		State.FROZEN:
 			velocity = Vector2.ZERO
 			attack_timer.stop()
@@ -311,6 +342,7 @@ func _enter_state(new_state: State) -> void:
 
 # the corpse stays in place and can't be hit or moved while the death animation plays
 func _start_death_animation() -> void:
+	queue_redraw()
 	set_physics_process(false)
 	_knockback_remaining = 0.0
 	# deferred so the hitbox really turns off when a bullet kills it, letting shots pass the corpse
@@ -318,6 +350,11 @@ func _start_death_animation() -> void:
 		collision_shape.set_deferred("disabled", true)
 	word_label.visible = false
 	_play_art_animation("death")
+	# topples and slides away from the shot, only the art moves
+	var away := last_hit_direction if last_hit_direction != Vector2.ZERO else Vector2.RIGHT
+	_jolt_tween = create_tween().set_parallel(true)
+	_jolt_tween.tween_property(zombie_sprite, "position", away * 34.0, 0.45).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+	_jolt_tween.tween_property(zombie_sprite, "rotation", (1.3 if away.x >= 0.0 else -1.3), 0.32).set_ease(Tween.EASE_OUT)
 
 
 # tells the pool and the poof effect the corpse is done, then hides or frees it
@@ -341,7 +378,9 @@ func _deactivate() -> void:
 func _on_attack_timer_timeout() -> void:
 	if current_state != State.ATTACK:
 		return
-	wall_hit.emit(enemy_type.wall_damage)
+	if wall_target != null:
+		_jolt(global_position.direction_to(wall_target.global_position) * 16.0, 0.07, 0.2)
+	wall_hit.emit(enemy_type.wall_damage * SettingsState.get_wall_damage_multiplier())
 
 # Freeze Round ability (#37): fully stops movement and attack for
 # duration seconds. Re-applying to an already-frozen zombie just refreshes
@@ -386,11 +425,13 @@ func take_damage(amount: float) -> bool:
 	if current_state == State.DEAD:
 		return false
 	health -= amount
+	queue_redraw()
 	seconds_since_damaged = 0.0
 	damaged.emit(self)
 	if health <= 0.0:
 		_enter_state(State.DEAD)
 		return true
+	_jolt(last_hit_direction * 7.0, 0.03, 0.12)
 	return false
 
 func get_max_health() -> float:
@@ -401,4 +442,5 @@ func heal(amount: float) -> float:
 		return 0.0
 	var previous_health := health
 	health = minf(health + amount, get_max_health())
+	queue_redraw()
 	return health - previous_health

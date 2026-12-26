@@ -5,8 +5,8 @@ const AbilityCatalog := preload("res://scripts/resources/ability_catalog.gd")
 
 signal select_pressed(ability_id: String)
 
-const COLOUR_LOCKED := Color(0.35, 0.35, 0.35)
-const COLOUR_UNEQUIPPED := Color(0.55, 0.55, 0.55)
+const COLOUR_LOCKED := Color(0.42, 0.33, 0.29)
+const COLOUR_UNEQUIPPED := Color(0.66, 0.52, 0.4)
 const COLOUR_EQUIPPED := Color(0.35, 0.85, 0.35)
 const COLOUR_HOVER := Color(0.85, 0.75, 0.3)
 
@@ -47,6 +47,7 @@ func refresh() -> void:
 		return
 
 	name_label.text = ability.display_name
+	icon_rect.texture = AbilityCatalog.get_icon(ability_id)
 	tooltip_text = ability.description
 
 	var equipped: bool = AbilityState.equipped_ability_id == ability_id
@@ -67,8 +68,8 @@ func refresh() -> void:
 		var locked_colour := COLOUR_HOVER if (is_hovering and affordable) else COLOUR_LOCKED
 		card_style.border_color = locked_colour
 		card_style.set_border_width_all(BORDER_WIDTH_HOVER if (is_hovering and affordable) else BORDER_WIDTH_NORMAL)
-		status_label.add_theme_color_override("font_color", locked_colour)
-		self_modulate.a = 1.0 if affordable else 0.6
+		status_label.add_theme_color_override("font_color", UiKit.GOLD if affordable else UiKit.SOFT)
+		self_modulate.a = 1.0 if affordable else 0.85
 		return
 
 	if equipped:

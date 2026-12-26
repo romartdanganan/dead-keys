@@ -1,180 +1,282 @@
 extends Node2D
 
-# preload rather than rely on the class_name global (needs an editor rescan
-# to register on a fresh checkout / new machine)
+# the base for every mission: lives, wall, waves, supplies, pause, and winning or losing.
+# later missions extend this script, set their number in _init() and build their own waves
+
 const AbilityCatalog := preload("res://scripts/resources/ability_catalog.gd")
 const MissionCatalog := preload("res://scripts/resources/mission_catalog.gd")
+const SupplyCatalog := preload("res://scripts/resources/supply_catalog.gd")
+const MissionRating := preload("res://scripts/missions/mission_rating.gd")
+const WordLabelStyle := preload("res://scripts/ui/word_label_style.gd")
+const TUTORIAL_CALLOUTS_SCRIPT := preload("res://scripts/missions/tutorial_callouts.gd")
+const COMBAT_FEEDBACK_SCRIPT := preload("res://scripts/missions/combat_feedback.gd")
+const HUD_WARNINGS_SCRIPT := preload("res://scripts/missions/hud_warnings.gd")
+const BOSS_FIGHT_SCRIPT := preload("res://scripts/missions/boss_fight.gd")
+const BOSS_HEALTH_BAR_SCENE := preload("res://scenes/ui/boss_health_bar.tscn")
+const SUPPLY_CRATE_SCENE := preload("res://scenes/entities/supply_crate.tscn")
+const PAUSE_MENU_SCENE := preload("res://scenes/ui/pause_menu.tscn")
+const SETTINGS_MENU_SCENE := preload("res://scenes/ui/settings_menu.tscn")
+const HOW_TO_PLAY_SCENE := preload("res://scenes/ui/how_to_play.tscn")
+const RESULT_SCENE := preload("res://scenes/ui/mission_result.tscn")
+const HOME_BASE_PATH := "res://scenes/ui/home_base.tscn"
+const ENDLESS_PATH := "res://scenes/missions/endless.tscn"
 
-# later missions extend this script and set their own number in _init()
-var mission_number: int = 1
-
-
-@export var crosshair_texture: Texture2D
-@export_range(90.0, 120.0, 1.0) var barrier_radius: float = 105.0
-
-# base enemy types used to build Mission 1's waves in _build_mission_config()
 const WALKER_TYPE: EnemyTypeDef = preload("res://resources/enemies/walker.tres")
 const RUNNER_TYPE: EnemyTypeDef = preload("res://resources/enemies/runner.tres")
 
-@onready var ammo_system: AmmoSystem = $AmmoSystem
-@onready var ammo_label: Label = %AmmoLabel
-@onready var ammo_bar: ProgressBar = %AmmoBar
-@onready var wall_health_label: Label = $HUD/HUDRoot/WallPanelAnchor/WallPanel/WallMargin/WallContent/WallHealthLabel
-@onready var wall_health_bar: ProgressBar = $HUD/HUDRoot/WallPanelAnchor/WallPanel/WallMargin/WallContent/WallHealthBar
-@onready var lives_label: Label = $HUD/HUDRoot/LivesPanel/LivesMargin/LivesContent/LivesLabel
-@onready var life_icons: Array[TextureRect] = [
-	$HUD/HUDRoot/LivesPanel/LivesMargin/LivesContent/LivesIcons/LifeIcon1,
-	$HUD/HUDRoot/LivesPanel/LivesMargin/LivesContent/LivesIcons/LifeIcon2,
-	$HUD/HUDRoot/LivesPanel/LivesMargin/LivesContent/LivesIcons/LifeIcon3,
-]
-@onready var typing_controller: Node = $TypingController
-@onready var weapon_controller: WeaponController = $World/WeaponController
-@onready var mistake_system: MistakeSystem = $MistakeSystem
-@onready var ability_name_label: Label = $HUD/HUDRoot/CombatUtilityPanel/CombatUtilityMargin/CombatUtilityContent/AbilitySection/AbilityNameLabel
-@onready var projectile_container: Node2D = $World/ProjectileContainer
-@onready var wall_target: Marker2D = $World/WallAttackLine
-# preloaded instead of the class name so fresh checkouts and command line runs find it
-const BarrierRingScript := preload("res://scripts/entities/barrier_ring.gd")
-@onready var barrier_ring: BarrierRingScript = $World/BarrierRing
-@onready var status_timer: Timer = $StatusTimer
-@onready var supply_landing_point: Marker2D = $World/SupplyLandingPoint
-@onready var supply_container: Node2D = $World/SupplyContainer
-@onready var supply_slot_icons: Array[TextureRect] = [
-	$HUD/HUDRoot/CombatUtilityPanel/CombatUtilityMargin/CombatUtilityContent/SupplySection/SupplySlots/SupplySlot1/SlotPanel/SlotMargin/SupplyIcon1,
-	$HUD/HUDRoot/CombatUtilityPanel/CombatUtilityMargin/CombatUtilityContent/SupplySection/SupplySlots/SupplySlot2/SlotPanel/SlotMargin/SupplyIcon1,
-	$HUD/HUDRoot/CombatUtilityPanel/CombatUtilityMargin/CombatUtilityContent/SupplySection/SupplySlots/SupplySlot3/SlotPanel/SlotMargin/SupplyIcon1,
-]
-@onready var supply_call_label: Label = $HUD/HUDRoot/SupplyCallLabel
-@onready var wave_announcement: WaveAnnouncement = $WaveAnnouncement
-
-# Pause menu (#44). script preloaded as a type constant rather than relying
-# on the class_name global, same workaround already used for AbilityCatalog
-# above, needs an editor rescan to register on a fresh checkout otherwise
-const PauseMenu := preload("res://scripts/ui/pause_menu.gd")
-const PAUSE_MENU_SCENE := preload("res://scenes/ui/pause_menu.tscn")
-var pause_menu: PauseMenu = null
-
-# Settings menu (#46), instanced here rather than by PauseMenu itself so it
-# stays reusable across missions, same reasoning as PauseMenu's own signals
-const SETTINGS_MENU_SCENE := preload("res://scenes/ui/settings_menu.tscn")
-var settings_menu: Node = null
-
-# How To Play overlay, instanced here rather than by PauseMenu itself so it
-# stays reusable across missions, same reasoning as PauseMenu's own signals
-const HOW_TO_PLAY_SCENE := preload("res://scenes/ui/how_to_play.tscn")
-var how_to_play_overlay: Node = null
-
-const MissionSuccess := preload("res://scripts/ui/mission_success_overlay.gd")
-const MISSION_SUCCESS_SCENE := preload("res://scenes/ui/mission_success_overlay.tscn")
-var mission_success_overlay: MissionSuccess = null
-
-const MissionFail := preload("res://scripts/ui/mission_fail_overlay.gd")
-const MISSION_FAIL_SCENE := preload("res://scenes/ui/mission_fail_overlay.tscn")
-var mission_fail_overlay: MissionFail = null
-
-var zombie_manager: ZombieManager
-
-const TUTORIAL_CALLOUTS_SCRIPT := preload("res://scripts/missions/tutorial_callouts.gd")
-const COMBAT_FEEDBACK_SCRIPT := preload("res://scripts/missions/combat_feedback.gd")
-const WAVE_COUNTER_SCENE := preload("res://scenes/ui/wave_counter.tscn")
-const HUD_WARNINGS_SCRIPT := preload("res://scripts/missions/hud_warnings.gd")
-const BOSS_HEALTH_BAR_SCENE := preload("res://scenes/ui/boss_health_bar.tscn")
-const WordLabelStyle := preload("res://scripts/ui/word_label_style.gd")
-const MissionRating := preload("res://scripts/missions/mission_rating.gd")
-const BOSS_FIGHT_SCRIPT := preload("res://scripts/missions/boss_fight.gd")
 # shake strengths, trauma from 0 to 1
-const WALL_HIT_SHAKE: float = 0.18
+const WALL_HIT_SHAKE: float = 0.22
 const LIFE_LOST_SHAKE: float = 0.7
-@onready var camera: Camera2D = $Camera
-var boss_fight: Node
-var kill_count := 0
-var mission_rating: MissionRating
-# filled in when the mission is won, read by the success overlay
-var _result: Dictionary = {}
-
-# base wall HP, overridden by the Fortified Wall upgrade (#25) in _ready()
-var WALL_MAX_HEALTH: float = 100.0
-
-var wall_health: float = WALL_MAX_HEALTH
-
-# Extra Life upgrade (#25): mission starts with this many lives; wall resets
-# to 50% health and the mission continues each time a life is spent, per
-# GDD §2.5's "extra lives" design note. Mission only ends when lives hit 0.
-var lives_remaining: int = 1
-
-# Mission Supplies (#29). preloaded rather than an exported PackedScene since
-# there's only ever one crate scene, same pattern as EnemyTypeDef's default
-const SUPPLY_CRATE_SCENE := preload("res://scenes/entities/supply_crate.tscn")
-const SupplyCatalog := preload("res://scripts/resources/supply_catalog.gd")
-const SupplyTextures := preload("res://scripts/resources/supply_textures.gd")
+# zombies stop with their arms on the sandbags rather than standing in them
+const WALL_REACH: float = 28.0
+# how close a tap has to land to count as aimed at a zombie, for phones only
+const TAP_REACH: float = 90.0
+# how far past the edge a zombie can stand and already show its word
+const WORD_EDGE: float = 14.0
+# screen space the panels take at the top
+const TOP_SPACE_WIDE: float = 70.0
+const TOP_SPACE_TALL: float = 120.0
 
 const SUPPLY_FLIGHT_SECONDS: int = 3
-
-# Emergency Crate (#29): originally a jam-clear, changed after review since
-# typing the crate's own word takes about as long as a jam lasts anyway.
-# Now a temporary wall damage reduction plus a partial ammo refill instead.
+# Emergency Crate: less wall damage for a while plus part of a magazine
 const EMERGENCY_WALL_REDUCTION_FACTOR: float = 0.5
 const EMERGENCY_WALL_REDUCTION_DURATION: float = 15.0
 const EMERGENCY_AMMO_REFILL_FRACTION: float = 0.5
 
+@export var crosshair_texture: Texture2D
+@export_range(90.0, 120.0, 1.0) var barrier_radius: float = 105.0
+
+var mission_number: int = 1
+
+@onready var ammo_system: AmmoSystem = $AmmoSystem
+@onready var typing_controller: TypingController = $TypingController
+@onready var weapon_controller: WeaponController = $World/WeaponController
+@onready var mistake_system: MistakeSystem = $MistakeSystem
+@onready var projectile_container: Node2D = $World/ProjectileContainer
+@onready var wall_target: Marker2D = $World/WallAttackLine
+@onready var supply_container: Node2D = $World/SupplyContainer
+@onready var base_view: Node2D = $World/BaseView
+@onready var word_tags: Node2D = $WordTags
+@onready var hud: CombatHud = $CombatHud
+@onready var touch_keyboard: TouchKeyboard = $TouchKeyboard
+@onready var wave_announcement: WaveAnnouncement = $WaveAnnouncement
+@onready var camera: Camera2D = $Camera
+
+var zombie_manager: ZombieManager
+var boss_fight: Node
+var combat_feedback: Node
+var mission_rating: MissionRating
+var kill_count: int = 0
+# zombies still walking into view, they get their word once the player can see them
+var _unseen: Array[Zombie] = []
+var wave_reached: int = 1
+
+var pause_menu: PauseMenu = null
+var settings_menu: Node = null
+var how_to_play_overlay: Node = null
+var result_screen: MissionResult = null
+var _turn_screen: CanvasLayer = null
+
+# the Fortified Wall and Extra Life upgrades replace these in _ready()
+var wall_max_health: float = 100.0
+var wall_health: float = 100.0
+# the wall comes back at half strength until the last life is gone
+var lives_remaining: int = 1
+var _starting_lives: int = 1
+
 var active_crate: SupplyCrate = null
 var supply_call_pending: bool = false
 var supply_slots_used: Array[bool] = [false, false, false]
-var supply_call_seconds_left: int = 0
-var supply_call_supply_id: String = ""
 var wall_damage_reduction_active: bool = false
 
+
 func _ready() -> void:
-	barrier_ring.radius = barrier_radius
+	Audio.switch_music("play_music")
+	AbilityState.reset_for_mission()
 	_apply_upgrades()
 	_setup_cursor()
-	_setup_ammo_hud()
-	_setup_wall_hud()
-	_setup_lives_hud()
-	_setup_weapon()
+	_setup_hud()
 	_setup_typing()
-	_setup_rating()
-	_setup_ability_hud()
-	_setup_supplies()
+	mission_rating = MissionRating.new()
+	mission_rating.setup(typing_controller)
 	_start_mission()
+	Device.layout_changed.connect(_lay_out)
+	_lay_out()
 
 
-# reads Fortified Wall and Extra Life upgrade values (#25) before any HUD
-# or gameplay values that depend on them are set up. Fire Rate, Bullet
-# Damage, and Magazine Capacity are applied in their own _setup_* functions
-# below since they need the relevant node to already be ready.
 func _apply_upgrades() -> void:
-	WALL_MAX_HEALTH = ProgressionManager.get_upgrade_value("fortified_wall")
-	wall_health = WALL_MAX_HEALTH
+	wall_max_health = ProgressionManager.get_upgrade_value("fortified_wall")
+	wall_health = wall_max_health
 	lives_remaining = ProgressionManager.get_upgrade_value("extra_life")
+	_starting_lives = lives_remaining
+	ammo_system.set_maximum_ammunition(ProgressionManager.get_upgrade_value("magazine_capacity"))
+	weapon_controller.configure(ammo_system, projectile_container)
+	weapon_controller.fire_cooldown = 1.0 / float(ProgressionManager.get_upgrade_value("fire_rate"))
+	weapon_controller.bullet_damage = ProgressionManager.get_upgrade_value("bullet_damage")
 
-# only used for the hold to fire accessibility option for now
+
+func _setup_cursor() -> void:
+	if crosshair_texture == null:
+		return
+	Input.set_custom_mouse_cursor(crosshair_texture, Input.CURSOR_ARROW, crosshair_texture.get_size() / 2.0)
+
+
+func _setup_hud() -> void:
+	ammo_system.ammunition_changed.connect(hud.set_ammo)
+	hud.set_ammo(ammo_system.current_ammo, ammo_system.maximum_ammo)
+	mistake_system.mistakes_changed.connect(hud.set_mistakes)
+	hud.set_mistakes(0)
+	mistake_system.jam_changed.connect(hud.set_jammed)
+	mistake_system.combo_changed.connect(_on_combo_changed)
+	hud.set_ability(AbilityState.equipped_ability_id)
+	_on_combo_changed(0)
+	hud.set_wall(wall_health, wall_max_health)
+	hud.set_lives(lives_remaining, _starting_lives)
+	for i in SupplyState.SLOT_COUNT:
+		hud.set_supply(i, SupplyState.get_slot(i), false)
+	hud.pause_pressed.connect(_open_pause_menu)
+	hud.supply_pressed.connect(_call_supply)
+	$World/WeaponController/GunView.setup(weapon_controller)
+
+
+func _setup_typing() -> void:
+	typing_controller.word_completed.connect(_on_typing_word_completed)
+	typing_controller.supply_word_completed.connect(_on_supply_word_completed)
+	touch_keyboard.letter_pressed.connect(typing_controller.check_letter)
+	touch_keyboard.erase_pressed.connect(typing_controller.clear_prefix)
+	AbilityState.charged_changed.connect(_on_charged_changed)
+	word_tags.setup(typing_controller)
+
+
+func _start_mission() -> void:
+	var mission := _build_mission_config()
+	zombie_manager = ZombieManager.new()
+	add_child(zombie_manager)
+	zombie_manager.mission_config = mission
+	zombie_manager.wall_target = wall_target
+	zombie_manager.wall_contact_radius = barrier_radius + WALL_REACH
+	zombie_manager.max_active = _most_zombies_at_once()
+	zombie_manager.all_waves_cleared.connect(_on_all_waves_cleared)
+	zombie_manager.zombie_spawned.connect(_on_zombie_spawned)
+	zombie_manager.wave_started.connect(_on_wave_started)
+	weapon_controller.set_zombie_manager(zombie_manager)
+	hud.set_title(mission.mission_name.to_upper())
+
+	# hooked up before the waves start so the first callout isn't missed
+	_add_helper(TUTORIAL_CALLOUTS_SCRIPT).setup(typing_controller, zombie_manager, weapon_controller)
+	combat_feedback = _add_helper(COMBAT_FEEDBACK_SCRIPT)
+	combat_feedback.setup(typing_controller, zombie_manager, weapon_controller, ammo_system, hud.ammo_panel)
+	_add_helper(HUD_WARNINGS_SCRIPT).setup(hud.wall_bar, hud.wall_panel, hud.ability_panel)
+	var boss_bar := BOSS_HEALTH_BAR_SCENE.instantiate()
+	add_child(boss_bar)
+	boss_bar.setup(zombie_manager)
+	var panels: Array[Control] = [boss_bar.panel, hud.ammo_panel, hud.ability_panel, hud.wall_panel, wave_announcement.wave_label]
+	word_tags.obstacles = panels
+	_setup_boss_fight()
+	# the arena has to be known before the first zombie picks its spot
+	_lay_out()
+	zombie_manager.start_mission()
+
+
+func _add_helper(script: GDScript) -> Node:
+	var helper: Node = script.new()
+	add_child(helper)
+	return helper
+
+
+# entrance, phases and finale for any boss, idle in missions without one
+func _setup_boss_fight() -> void:
+	boss_fight = BOSS_FIGHT_SCRIPT.new()
+	add_child(boss_fight)
+	boss_fight.setup(zombie_manager, camera, wave_announcement)
+	boss_fight.finale_started.connect(_clear_the_stage)
+	# killing the boss ends the mission once its cinematic is over
+	boss_fight.finale_finished.connect(_on_all_waves_cleared)
+
+
+# nothing covers the boss going down
+func _clear_the_stage() -> void:
+	word_tags.visible = false
+	hud.visible = false
+	touch_keyboard.visible = false
+	combat_feedback.streaks = false
+
+
+func _most_zombies_at_once() -> int:
+	return 6
+
+
+# fits the arena into whatever the panels and the touch keyboard leave free
+func _lay_out() -> void:
+	if not is_inside_tree() or zombie_manager == null:
+		return
+	var screen := get_viewport_rect().size
+	var keyboard := Device.keyboard_height
+	var top := TOP_SPACE_TALL if Device.portrait else TOP_SPACE_WIDE
+	var home := wall_target.global_position
+	var half := screen / 2.0
+	if Device.portrait or keyboard > 0.0:
+		home.y += (keyboard - top) / 2.0
+		half.y = (screen.y - keyboard - top) / 2.0
+	camera.set_home(home)
+	zombie_manager.arena_half_size = half
+	word_tags.top_margin = top
+	word_tags.bottom_margin = keyboard + (90.0 if Device.portrait else 8.0)
+	_update_turn_screen()
+
+
+# a phone on its side has no room for the arena and a keyboard, so ask for upright
+func _update_turn_screen() -> void:
+	var needed := Device.should_turn_upright()
+	if needed == (_turn_screen != null):
+		return
+	if not needed:
+		_turn_screen.queue_free()
+		_turn_screen = null
+		get_tree().paused = pause_menu != null or result_screen != null
+		return
+	_turn_screen = CanvasLayer.new()
+	_turn_screen.layer = 20
+	var cover := ColorRect.new()
+	cover.color = Color(0.1, 0.08, 0.12)
+	cover.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_turn_screen.add_child(cover)
+	var message := UiKit.label("TURN YOUR PHONE UPRIGHT", 64, UiKit.GOLD, true)
+	message.set_anchors_preset(Control.PRESET_FULL_RECT)
+	message.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	cover.add_child(message)
+	add_child(_turn_screen)
+	get_tree().paused = true
+
+
+# --- input ---
+
 func _process(_delta: float) -> void:
 	_process_hold_to_fire()
+	_give_words_to_arrivals()
 
 
-# hold to fire accessibility setting keeps shooting at the weapon's fire rate
+# hold to fire keeps shooting at the weapon's fire rate
 func _process_hold_to_fire() -> void:
-	if not SettingsState.hold_to_fire or not Input.is_action_pressed("fire"):
+	if not SettingsState.hold_to_fire or Device.touch or not Input.is_action_pressed("fire"):
 		return
-	# overlays don't pause the tree, and empty or jammed shots would spam their sounds
-	if mission_success_overlay or mission_fail_overlay or pause_menu:
-		return
-	if ammo_system.current_ammo <= 0 or weapon_controller.set_jammed:
+	# empty or jammed shots would spam their sounds
+	if result_screen != null or ammo_system.current_ammo <= 0 or weapon_controller.set_jammed:
 		return
 	weapon_controller.try_fire(get_global_mouse_position())
 
-func _exit_tree() -> void:
-	# reset custom cursor back to system default on scene exit
-	Input.set_custom_mouse_cursor(null)
 
 func _unhandled_input(event: InputEvent) -> void:
+	# a finger both aims and fires, so the mouse events made from touches are ignored
+	if event is InputEventScreenTouch:
+		if event.pressed:
+			_tap_to_fire(get_canvas_transform().affine_inverse() * event.position)
+		return
+	if event.device == InputEvent.DEVICE_ID_EMULATION:
+		return
 	if event.is_action_pressed("ui_cancel"):
 		_open_pause_menu()
-		return
-
-	# check for fire action (default left click, rebindable via Settings)
-	if event.is_action_pressed("fire"):
+	elif event.is_action_pressed("fire"):
 		weapon_controller.try_fire(get_global_mouse_position())
 	# the charged ability waits for its own input instead of firing on the next shot
 	elif event.is_action_pressed("use_ability"):
@@ -186,8 +288,29 @@ func _unhandled_input(event: InputEvent) -> void:
 	elif event.is_action_pressed("call_supply_3"):
 		_call_supply(2)
 	# debug keys only work when running from the editor, never in exported builds
-	elif OS.is_debug_build():
+	elif OS.has_feature("editor"):
 		_handle_debug_input(event)
+
+
+func _tap_to_fire(point: Vector2) -> void:
+	var target := _steady_finger(point)
+	if touch_keyboard.ability_armed:
+		if weapon_controller.try_fire_ability(target):
+			touch_keyboard.ability_armed = false
+		return
+	weapon_controller.try_fire(target)
+
+
+# a fingertip hides what it points at, so a tap right beside a zombie counts as on it
+func _steady_finger(point: Vector2) -> Vector2:
+	var best := point
+	var best_distance := TAP_REACH
+	for zombie in zombie_manager.active_zombies:
+		var distance := zombie.global_position.distance_to(point)
+		if zombie.current_state != Zombie.State.DEAD and distance < best_distance:
+			best_distance = distance
+			best = zombie.global_position
+	return best
 
 
 # F1 charges the ability, F4 to F7 change ammo, for testing only
@@ -200,384 +323,205 @@ func _handle_debug_input(event: InputEvent) -> void:
 		ammo_system.set_maximum_ammunition(ammo_system.maximum_ammo + 4)
 	elif event.is_action_pressed("debug_reset_ammo"):
 		ammo_system.reset_ammunition()
-		print("Ammunition reset")
 	elif event.is_action_pressed("debug_charge_ability"):
 		AbilityState.set_charged(true)
 
 
-func _setup_cursor() -> void:
-	if crosshair_texture == null:
-		return
-	Input.set_custom_mouse_cursor(
-		crosshair_texture,
-		Input.CURSOR_ARROW,
-		Vector2(crosshair_texture.get_width() / 2.0, crosshair_texture.get_height() / 2.0)
-	)
+# --- typing and zombies ---
 
-func _setup_ammo_hud() -> void:
-	# Magazine Capacity upgrade (#25)
-	ammo_system.set_maximum_ammunition(ProgressionManager.get_upgrade_value("magazine_capacity"))
-
-	ammo_system.ammunition_changed.connect(_on_ammunition_changed)
-	_on_ammunition_changed(ammo_system.current_ammo, ammo_system.maximum_ammo)
-
-func _setup_wall_hud() -> void:
-	_update_wall_hud()
-
-func _setup_lives_hud() -> void:
-	_update_lives_hud()
-
-func _setup_weapon() -> void:
-	weapon_controller.configure(ammo_system, projectile_container)
-	weapon_controller.attempted_fire_without_ammunition.connect(_on_attempted_fire_without_ammunition)
-
-	# Fire Rate upgrade (#25): shots/s -> cooldown seconds
-	var shots_per_second: float = ProgressionManager.get_upgrade_value("fire_rate")
-	weapon_controller.fire_cooldown = 1.0 / shots_per_second
-
-	# Bullet Damage upgrade (#25), applied to each projectile on fire
-	weapon_controller.bullet_damage = ProgressionManager.get_upgrade_value("bullet_damage")
-
-func _setup_typing() -> void:
-	typing_controller.word_completed.connect(_on_typing_word_completed)
-	typing_controller.supply_word_completed.connect(_on_supply_word_completed)
-
-# counts keystrokes and lost lives for the end of mission medal
-func _setup_rating() -> void:
-	mission_rating = MissionRating.new()
-	mission_rating.setup(typing_controller)
-
-func _setup_supplies() -> void:
-	for i in supply_slot_icons.size():
-		var supply_id := SupplyState.get_slot(i)
-		supply_slot_icons[i].modulate.a = 1.0 if not supply_id.is_empty() else 0.15
-
-		# keeps icon.svg placeholder if supply_id has no drawn crate yet
-		var texture := SupplyTextures.get_texture(supply_id)
-		if texture != null:
-			supply_slot_icons[i].texture = texture
-
-func _call_supply(slot_index: int) -> void:
-	# only one crate can be active at a time, and each slot fires once per mission
-	if active_crate != null or supply_call_pending:
-		return
-	if supply_slots_used[slot_index]:
-		return
-
-	var supply_id := SupplyState.get_slot(slot_index)
-	if supply_id.is_empty():
-		return
-
-	supply_slots_used[slot_index] = true
-	supply_slot_icons[slot_index].modulate.a = 0.35
-	supply_call_pending = true
-	supply_call_supply_id = supply_id
-	supply_call_seconds_left = SUPPLY_FLIGHT_SECONDS
-
-	_update_supply_call_label()
-	print("Supply called: ", supply_id, " (slot ", slot_index + 1, ")")
-	Audio.play("supply_call")
-
-	var countdown_timer := Timer.new()
-	countdown_timer.wait_time = 1.0
-	add_child(countdown_timer)
-	countdown_timer.timeout.connect(_on_supply_countdown_tick.bind(countdown_timer))
-	countdown_timer.start()
-
-func _on_supply_countdown_tick(countdown_timer: Timer) -> void:
-	supply_call_seconds_left -= 1
-
-	if supply_call_seconds_left <= 0:
-		countdown_timer.stop()
-		countdown_timer.queue_free()
-		supply_call_label.text = ""
-		_spawn_supply_crate(supply_call_supply_id)
-		return
-
-	_update_supply_call_label()
-
-func _update_supply_call_label() -> void:
-	var supply := SupplyCatalog.get_supply(supply_call_supply_id)
-	supply_call_label.text = "%s landing in %d..." % [supply.get("display_name", "SUPPLY"), supply_call_seconds_left]
-
-func _spawn_supply_crate(supply_id: String) -> void:
-	supply_call_pending = false
-
-	var crate := SUPPLY_CRATE_SCENE.instantiate() as SupplyCrate
-	crate.supply_type = supply_id
-	crate.global_position = supply_landing_point.global_position
-	supply_container.add_child(crate)
-
-	crate.claimed.connect(_on_crate_claimed)
-	crate.expired.connect(_on_crate_expired)
-
-	var word_label: RichTextLabel = crate.get_node("WordLabel")
-	# bigger word text if the large word text setting is on
-	WordLabelStyle.apply(word_label)
-	typing_controller.register_target(crate, word_label, "supply")
-
-	active_crate = crate
-	print("Supply crate landed: ", supply_id)
-
-func _on_supply_word_completed(crate: Node, _word: String) -> void:
-	if crate is SupplyCrate:
-		crate.claim()
-
-func _on_crate_claimed(crate: SupplyCrate) -> void:
-	Audio.play("supply_claim")
-	active_crate = null
-	_apply_supply_effect(crate.supply_type)
-	print("Supply claimed: ", crate.supply_type)
-
-func _on_crate_expired(crate: SupplyCrate) -> void:
-	Audio.play("supply_expired")
-	active_crate = null
-	typing_controller.unregister_target(crate)
-	print("Supply crate expired unclaimed: ", crate.supply_type)
-
-# effect numbers here are a first-pass judgment call, not specified exactly
-# in the GDD, see SupplyCatalog for the same note
-func _apply_supply_effect(supply_id: String) -> void:
-	match supply_id:
-		"ammo_crate":
-			ammo_system.add_ammunition(ammo_system.maximum_ammo)
-		"medical_crate":
-			wall_health = minf(wall_health + WALL_MAX_HEALTH * 0.5, WALL_MAX_HEALTH)
-			_update_wall_hud()
-		"combat_crate":
-			weapon_controller.bullet_damage = int(weapon_controller.bullet_damage * 1.5)
-		"emergency_crate":
-			ammo_system.add_ammunition(int(ammo_system.maximum_ammo * EMERGENCY_AMMO_REFILL_FRACTION))
-			_activate_wall_damage_reduction()
-
-func _activate_wall_damage_reduction() -> void:
-	wall_damage_reduction_active = true
-	# process_always=false so this respects the Pause menu (#44) instead of
-	# ticking down while gameplay is paused
-	get_tree().create_timer(EMERGENCY_WALL_REDUCTION_DURATION, false).timeout.connect(
-		func() -> void: wall_damage_reduction_active = false
-	)
-
-func _setup_ability_hud() -> void:
-	AbilityState.reset_for_mission()
-	AbilityState.charged_changed.connect(_on_ability_charged_changed)
-	_update_ability_hud()
-
-func _update_ability_hud() -> void:
-	var ability := AbilityCatalog.get_ability(AbilityState.equipped_ability_id)
-	var name_text: String = ability.get("display_name", "NONE")
-	if AbilityState.is_charged:
-		name_text += " (READY)"
-	ability_name_label.text = name_text
-
-func _on_ability_charged_changed(_is_charged: bool) -> void:
-	_update_ability_hud()
-
-func _start_mission() -> void:
-	var mission := _build_mission_config()
-	
-
-	zombie_manager = ZombieManager.new()
-	add_child(zombie_manager)
-	zombie_manager.mission_config = mission
-	zombie_manager.wall_target = wall_target
-	zombie_manager.wall_contact_radius = barrier_radius
-	zombie_manager.all_waves_cleared.connect(_on_all_waves_cleared)
-	zombie_manager.zombie_spawned.connect(_on_zombie_spawned)
-	zombie_manager.wave_started.connect(_on_wave_started)
-
-	# Ricochet (#36) needs the active zombie list, which doesn't exist until
-	# the mission actually starts, so this is set here rather than in configure()
-	weapon_controller.set_zombie_manager(zombie_manager)
-
-	# hooked up before the waves start so the first wave callout isn't missed
-	_setup_tutorial_callouts()
-	_setup_combat_feedback()
-	_setup_wave_counter()
-	_setup_hud_warnings()
-	_setup_boss_health_bar()
-	_setup_boss_fight()
-	$HUD/HUDRoot/MissionPanel/MissionMargin/MissionNameLabel.text = "MISSION: %s" % mission.mission_name.to_upper()
-
-	status_timer.timeout.connect(_on_status_timer_timeout)
-
-	zombie_manager.start_mission()
-
-	print("Mission started: ", mission.mission_name)
-	print("Type any active word shown above a zombie.")
-	
+func _on_typing_word_completed(_word: String, ammunition_reward: int) -> void:
+	ammo_system.add_ammunition(ammunition_reward)
+	Audio.play("word_done")
 
 
+func _on_combo_changed(combo: int) -> void:
+	hud.set_combo(combo, mistake_system.COMBO_MAX, _ability_hint())
 
-# tutorial and new enemy hints live in their own script, the mission only creates it
-func _setup_tutorial_callouts() -> void:
-	var callouts := TUTORIAL_CALLOUTS_SCRIPT.new()
-	add_child(callouts)
-	callouts.setup(typing_controller, zombie_manager, weapon_controller)
 
-# hit flash, ammo popups and the out of ammo prompt live in their own script
-func _setup_combat_feedback() -> void:
-	var feedback := COMBAT_FEEDBACK_SCRIPT.new()
-	add_child(feedback)
-	feedback.setup(typing_controller, zombie_manager, weapon_controller, ammo_system, $HUD/HUDRoot/AmmoPanel)
+func _ability_hint() -> String:
+	return "READY" if Device.touch else "READY: %s" % SettingsState.get_ability_label().to_upper()
 
-# low wall pulse and ability ready glow live in their own script
-func _setup_hud_warnings() -> void:
-	var warnings := HUD_WARNINGS_SCRIPT.new()
-	add_child(warnings)
-	warnings.setup(wall_health_bar, $HUD/HUDRoot/WallPanelAnchor/WallPanel, $HUD/HUDRoot/CombatUtilityPanel/CombatUtilityMargin/CombatUtilityContent/AbilitySection)
 
-# boss bar stays hidden until a boss type spawns, so missions without one are unaffected
-func _setup_boss_health_bar() -> void:
-	var boss_bar := BOSS_HEALTH_BAR_SCENE.instantiate()
-	add_child(boss_bar)
-	boss_bar.setup(zombie_manager)
+func _on_charged_changed(is_charged: bool) -> void:
+	touch_keyboard.ability_ready = is_charged
 
-# entrance, phases and finale for any boss, idle in missions without one
-func _setup_boss_fight() -> void:
-	boss_fight = BOSS_FIGHT_SCRIPT.new()
-	add_child(boss_fight)
-	boss_fight.setup(zombie_manager, camera, wave_announcement)
-	# killing the boss ends the mission once its cinematic is over
-	boss_fight.finale_finished.connect(_on_all_waves_cleared)
 
-func _setup_wave_counter() -> void:
-	var wave_counter := WAVE_COUNTER_SCENE.instantiate()
-	add_child(wave_counter)
-	wave_counter.setup(zombie_manager)
+func _on_zombie_spawned(zombie: Zombie) -> void:
+	_queue_word(zombie)
+	# pooled zombies come back as the same node, so connect only once
+	if not zombie.died.is_connected(_on_zombie_died):
+		zombie.died.connect(_on_zombie_died)
+	if not zombie.wall_hit.is_connected(_on_wall_hit):
+		zombie.wall_hit.connect(_on_wall_hit)
+	if not zombie.wall_contact.is_connected(mistake_system.combo_reset):
+		zombie.wall_contact.connect(mistake_system.combo_reset)
 
-# pause automatically if the player alt-tabs away mid-wave. skipped inside the editor's
-# Game tab, where clicking its toolbar (like the speed setting) also takes focus away
-func _notification(what: int) -> void:
-	if what == NOTIFICATION_APPLICATION_FOCUS_OUT and is_inside_tree() and not Engine.is_embedded_in_editor():
-		_open_pause_menu()
+
+# word_tags draws every word, so the label on the zombie itself stays invisible
+func _queue_word(zombie: Zombie) -> void:
+	zombie.word_label.visible = false
+	if not zombie in _unseen:
+		_unseen.append(zombie)
+
+
+# killing things nobody has seen yet is no fun, so words wait at the edge of the screen
+func _give_words_to_arrivals() -> void:
+	var half := zombie_manager.get_half_size()
+	for zombie: Zombie in _unseen.duplicate():
+		var away := (zombie.global_position - wall_target.global_position).abs()
+		if away.x < half.x + WORD_EDGE and away.y < half.y + WORD_EDGE:
+			_unseen.erase(zombie)
+			_give_word(zombie)
+
+
+func _give_word(zombie: Zombie) -> void:
+	typing_controller.register_target(zombie, zombie.word_label, "zombie", zombie.allowed_buckets)
+
+
+func _on_zombie_died(zombie: Zombie) -> void:
+	kill_count += 1
+	_unseen.erase(zombie)
+	typing_controller.unregister_target(zombie)
+
 
 func _on_wave_started(wave_number: int, is_final_wave: bool) -> void:
+	wave_reached = wave_number
+	hud.set_wave(CombatHud.wave_text(wave_number, zombie_manager._max_display_wave_number))
 	if is_final_wave:
 		wave_announcement.show_text("FINAL WAVE")
 	else:
 		wave_announcement.show_wave(wave_number)
 
+
 func _build_mission_config() -> MissionConfigDef:
-	# wave 1: Walkers only, tutorial pacing per GDD §5.1. spawn_interval kept
-	# generous since Walker (speed 30) takes ~20s to cross the arena, so a
-	# short interval leaves too many on screen and stacked at once.
-	# numbers here assume a slower typist (~35-40 WPM), not just a fast one,
-	# per #33's upcoming playtest, not tuned solo off one person's speed
-	var wave_1 := WaveEntry.new()
-	wave_1.enemy_type = WALKER_TYPE
-	wave_1.count = 3
-	wave_1.spawn_interval = 3.5
-	wave_1.start_delay = 1.0
-	
-	# DEBUG PURPOSES
-	#wave_1.count = 1
-	#wave_1.spawn_interval = 1.0
-	#wave_1.start_delay = 1.0
-
-	# wave 2: introduces Runner alongside Walker. two WaveEntry rows sharing
-	# display_wave_number = 2 so the player sees one "WAVE 2" announcement
-	# even though it spawns as two sequential typed batches (see WaveEntry).
-	# ZombieManager only starts wave_2b once wave_2a is fully cleared, so
-	# there's no cross-batch spawn overlap, only within-batch pacing to watch
-	var wave_2a := WaveEntry.new()
-	wave_2a.enemy_type = WALKER_TYPE
-	wave_2a.count = 2
-	wave_2a.spawn_interval = 3.0
-	wave_2a.start_delay = 2.5
-	
-	var wave_2b := WaveEntry.new()
-	wave_2b.enemy_type = RUNNER_TYPE
+	# wave 1: walkers only, slow enough to learn loading, aiming and firing
+	var wave_1 := _make_wave(WALKER_TYPE, 3, 3.5, 1.0, 1)
+	# wave 2: the first runner comes on its own once the walkers are down
+	var wave_2a := _make_wave(WALKER_TYPE, 2, 3.0, 2.5, 2)
+	var wave_2b := _make_wave(RUNNER_TYPE, 1, 2.5, 1.5, 2)
 	wave_2b.allowed_buckets = [1]
-	wave_2b.count = 1
-	wave_2b.spawn_interval = 2.5
-	wave_2b.start_delay = 1.5
-	wave_2b.display_wave_number = 2
-
-	# wave 3 (final): same mix, slightly higher density, closing out the
-	# tutorial. is_final_wave is computed automatically by ZombieManager,
-	# nothing to flag here
-	var wave_3a := WaveEntry.new()
-	wave_3a.enemy_type = WALKER_TYPE
-	wave_3a.count = 3
-	wave_3a.spawn_interval = 3.0
-	wave_3a.start_delay = 2.5
-	wave_3a.display_wave_number = 3
-
-	var wave_3b := WaveEntry.new()
-	wave_3b.enemy_type = RUNNER_TYPE
+	# wave 3 (final): the same mix, slightly thicker
+	var wave_3a := _make_wave(WALKER_TYPE, 3, 3.0, 2.5, 3)
+	var wave_3b := _make_wave(RUNNER_TYPE, 2, 2.5, 1.5, 3)
 	wave_3b.allowed_buckets = [1]
-	wave_3b.count = 2
-	wave_3b.spawn_interval = 2.5
-	wave_3b.start_delay = 1.5
-	wave_3b.display_wave_number = 3
 
 	var mission := MissionConfigDef.new()
 	mission.mission_id = "mission_1"
 	mission.mission_name = "Defend the Suburbs"
 	mission.waves = [wave_1, wave_2a, wave_2b, wave_3a, wave_3b]
-	# DEBUG PURPOSES
-	# mission.waves = [wave_1]
 	mission.base_coin_reward = 50
 	return mission
 
 
-func _on_ammunition_changed(current_ammo: int, maximum_ammo: int) -> void:
-	ammo_label.text = "AMMUNITION: %d / %d" % [current_ammo, maximum_ammo]
-	ammo_bar.min_value = 0
-	ammo_bar.max_value = maximum_ammo
-	ammo_bar.value = current_ammo
-
-func _on_attempted_fire_without_ammunition() -> void:
-	print("Cannot fire: ammunition is empty")
-
-
-
-func _on_typing_word_completed(word: String, ammunition_reward: int) -> void:
-	var amount_added := ammo_system.add_ammunition(ammunition_reward)
-	print("Completed word: ", word, " | Ammunition added: ", amount_added)
+func _make_wave(type: EnemyTypeDef, count: int, interval: float, delay: float, display_number: int) -> WaveEntry:
+	var wave := WaveEntry.new()
+	wave.enemy_type = type
+	wave.count = count
+	wave.spawn_interval = interval
+	wave.start_delay = delay
+	wave.display_wave_number = display_number
+	return wave
 
 
-func _on_status_timer_timeout() -> void:
-	print("Active zombies: ", zombie_manager.active_zombies.size())
+# --- supplies ---
 
-func _on_zombie_spawned(spawned_zombie: Zombie) -> void:
-	var word_label: RichTextLabel = spawned_zombie.get_node("WordLabel")
-	# restyled on every spawn since pooled zombies reuse their label
-	WordLabelStyle.apply(word_label)
-	typing_controller.register_target(spawned_zombie, word_label, "zombie", spawned_zombie.allowed_buckets)
-	# guarded connections since pooled zombies are reused nodes, an unguarded
-	# connect (especially an anonymous lambda) would stack a duplicate
-	# connection on every respawn of the same instance
-	if not spawned_zombie.died.is_connected(_on_zombie_died):
-		spawned_zombie.died.connect(_on_zombie_died)
-	if not spawned_zombie.damaged.is_connected(_on_zombie_damaged):
-		spawned_zombie.damaged.connect(_on_zombie_damaged)
-	if not spawned_zombie.wall_hit.is_connected(_on_wall_hit):
-		spawned_zombie.wall_hit.connect(_on_wall_hit)
-	if not spawned_zombie.wall_contact.is_connected(mistake_system.combo_reset):
-		spawned_zombie.wall_contact.connect(mistake_system.combo_reset)
+# one crate at a time, and each slot works once per mission
+func _call_supply(slot: int) -> void:
+	if active_crate != null or supply_call_pending or supply_slots_used[slot]:
+		return
+	var supply_id := SupplyState.get_slot(slot)
+	if supply_id.is_empty():
+		return
+	supply_slots_used[slot] = true
+	supply_call_pending = true
+	hud.set_supply(slot, supply_id, true)
+	Audio.play("supply_call")
+	var supply_name: String = SupplyCatalog.get_supply(supply_id)["display_name"]
+	for seconds_left in range(SUPPLY_FLIGHT_SECONDS, 0, -1):
+		hud.supply_call_label.text = "%s lands in %d" % [supply_name, seconds_left]
+		await get_tree().create_timer(1.0, false).timeout
+		if not is_inside_tree():
+			return
+	hud.supply_call_label.text = ""
+	supply_call_pending = false
+	_spawn_supply_crate(supply_id)
 
-func _on_zombie_died(dead_zombie: Zombie) -> void:
-	kill_count += 1
-	typing_controller.unregister_target(dead_zombie)
 
-func _on_zombie_damaged(damaged_zombie: Zombie) -> void:
-	print("Zombie health now: ", damaged_zombie.health)
+func _spawn_supply_crate(supply_id: String) -> void:
+	var crate := SUPPLY_CRATE_SCENE.instantiate() as SupplyCrate
+	crate.supply_type = supply_id
+	supply_container.add_child(crate)
+	# off to the right of the base, wherever the edge of the screen is
+	var out := minf(510.0, zombie_manager.get_half_size().x - 90.0)
+	crate.global_position = wall_target.global_position + Vector2(out, 20)
+	crate.claimed.connect(_on_crate_claimed)
+	crate.expired.connect(_on_crate_expired)
+	var word_label: RichTextLabel = crate.get_node("WordLabel")
+	word_label.visible = false
+	typing_controller.register_target(crate, word_label, "supply")
+	active_crate = crate
+
+
+func _on_supply_word_completed(crate: Node, _word: String) -> void:
+	if crate is SupplyCrate:
+		crate.claim()
+
+
+func _on_crate_claimed(crate: SupplyCrate) -> void:
+	Audio.play("supply_claim")
+	active_crate = null
+	_apply_supply_effect(crate.supply_type)
+
+
+func _on_crate_expired(crate: SupplyCrate) -> void:
+	Audio.play("supply_expired")
+	active_crate = null
+	typing_controller.unregister_target(crate)
+
+
+func _apply_supply_effect(supply_id: String) -> void:
+	match supply_id:
+		"ammo_crate":
+			ammo_system.add_ammunition(ammo_system.maximum_ammo)
+		"medical_crate":
+			_set_wall(minf(wall_health + wall_max_health * 0.5, wall_max_health))
+		"combat_crate":
+			weapon_controller.bullet_damage = int(weapon_controller.bullet_damage * 1.5)
+		"emergency_crate":
+			ammo_system.add_ammunition(int(ammo_system.maximum_ammo * EMERGENCY_AMMO_REFILL_FRACTION))
+			_shield_wall()
+
+
+func _shield_wall() -> void:
+	wall_damage_reduction_active = true
+	base_view.set_shield(true)
+	await get_tree().create_timer(EMERGENCY_WALL_REDUCTION_DURATION, false).timeout
+	if is_inside_tree():
+		wall_damage_reduction_active = false
+		base_view.set_shield(false)
+
+
+# --- the wall ---
+
+func _set_wall(value: float) -> void:
+	wall_health = value
+	hud.set_wall(wall_health, wall_max_health)
+	base_view.set_wall(wall_health / wall_max_health)
+
 
 func _on_wall_hit(damage: float) -> void:
-	# the boss is already beaten, nothing can cost the player during the cinematic
-	if boss_fight != null and boss_fight.finale_playing:
+	# the boss is already beaten or the mission is over, nothing can cost the player now
+	if result_screen != null or (boss_fight != null and boss_fight.finale_playing):
 		return
-	var effective_damage := damage * EMERGENCY_WALL_REDUCTION_FACTOR if wall_damage_reduction_active else damage
-	wall_health = max(wall_health - effective_damage, 0.0)
-	_update_wall_hud()
-	print("Wall hit for ", effective_damage, " damage. Wall health: ", wall_health)
+	var taken := damage * EMERGENCY_WALL_REDUCTION_FACTOR if wall_damage_reduction_active else damage
+	_set_wall(maxf(wall_health - taken, 0.0))
+	base_view.hit()
+	Audio.play("wall_damage")
 	if wall_health <= 0.0:
 		_spend_life()
 	else:
 		camera.add_trauma(WALL_HIT_SHAKE)
-	Audio.play("wall_damage")
+
 
 func _spend_life() -> void:
 	Audio.play("life_lost")
@@ -585,201 +529,147 @@ func _spend_life() -> void:
 	mission_rating.record_life_lost()
 	camera.add_trauma(LIFE_LOST_SHAKE)
 	lives_remaining -= 1
-	_update_lives_hud()
-
+	hud.set_lives(lives_remaining, _starting_lives)
 	if lives_remaining > 0:
-		print("Wall destroyed. Life lost, ", lives_remaining, " remaining. Wall reset to 50%.")
-		wall_health = WALL_MAX_HEALTH * 0.5
-		_update_wall_hud()
+		_set_wall(wall_max_health * 0.5)
+		wave_announcement.show_text("LIFE LOST")
 	else:
-		print("Wall destroyed. No lives remaining. Returning to home base.")
-		_display_mission_fail_overlay()
+		_lose()
+
+
+# --- winning and losing ---
 
 func _on_all_waves_cleared() -> void:
-	print("Mission complete. Returning to home base.")
-	# pays the base reward plus medal and perfect accuracy bonuses, keeps the best medal
-	_result = _rate_mission()
-	ProgressionManager.add_gold(_result.total_gold)
-	ProgressionManager.set_best_medal(mission_number, _result.medal)
+	if result_screen != null:
+		return
+	var result := _rate_mission()
+	ProgressionManager.add_gold(result["total_gold"])
+	ProgressionManager.set_best_medal(mission_number, result["medal"])
 	ProgressionManager.unlock_next_mission(mission_number)
 	ProgressionManager.save_progression()
-	
-	_display_mission_success_overlay()
+	Audio.clear_music()
+	Audio.play("success")
+	_open_result().show_win(result, _result_stats(), MissionCatalog.has_mission(mission_number + 1))
 
-# medal, bonus gold and accuracy for the success screen
+
+# medal, bonus gold and accuracy for the result screen
 func _rate_mission() -> Dictionary:
 	var base_reward: int = zombie_manager.mission_config.base_coin_reward
-	var medal := mission_rating.get_medal(wall_health / WALL_MAX_HEALTH)
+	var medal := mission_rating.get_medal(wall_health / wall_max_health)
 	var medal_bonus := MissionRating.get_medal_bonus(medal)
 	var accuracy_bonus := mission_rating.get_perfect_accuracy_bonus(base_reward)
 	return {
 		"medal": medal,
-		"accuracy": mission_rating.get_accuracy(),
 		"base_gold": base_reward,
 		"medal_bonus": medal_bonus,
 		"accuracy_bonus": accuracy_bonus,
 		"total_gold": base_reward + medal_bonus + accuracy_bonus,
 	}
 
-func _display_mission_fail_overlay() -> void:
-	if zombie_manager:
-		zombie_manager.stop_mission()
-	
+
+func _lose() -> void:
+	zombie_manager.stop_mission()
 	Audio.clear_music()
 	Audio.play("game_over")
-	mission_fail_overlay = MISSION_FAIL_SCENE.instantiate()
-	add_child(mission_fail_overlay)
-	
-	mission_fail_overlay.stats.text = """
-		Zombies killed: %d
-		Reached %s
-		""" % [kill_count, wave_announcement.wave_label.text]
-	
-	mission_fail_overlay.replay_requested.connect(_on_mission_fail_replay_requested)
-	mission_fail_overlay.return_home_requested.connect(_on_mission_fail_return_home_requested)
-	get_tree().paused = true
-
-func _on_mission_fail_replay_requested() -> void:
-	get_tree().paused = false
-	mission_fail_overlay.queue_free()
-	mission_fail_overlay = null
-	get_tree().reload_current_scene()
-	Audio.clear_sounds()
-	Audio.play("play_music")
-
-func _on_mission_fail_return_home_requested() -> void:
-	get_tree().paused = false
-	mission_fail_overlay.queue_free()
-	mission_fail_overlay = null
-	return_to_home_base()
+	_open_result().show_loss(_result_stats())
 
 
-func _display_mission_success_overlay() -> void:
-	Audio.clear_music()
-	Audio.play("success")
-	mission_success_overlay = MISSION_SUCCESS_SCENE.instantiate()
-	add_child(mission_success_overlay)
-	
-	mission_success_overlay.stats.text = _success_stats_text()
-	mission_success_overlay.medal_icon.texture = MissionRating.get_medal_texture(_result.medal)
-	
-	mission_success_overlay.replay_requested.connect(_on_mission_success_replay_requested)
-	mission_success_overlay.next_mission_requested.connect(_on_mission_success_next_mission_requested)
-	mission_success_overlay.return_home_requested.connect(_on_mission_success_return_home_requested)
-
-	# grey out next mission when the next one hasn't been built yet
-	var next_button: Button = mission_success_overlay.get_node("CenterContainer/MenuPanel/MenuMargin/MenuList/Next Mission")
-	next_button.disabled = not MissionCatalog.has_mission(mission_number + 1)
-
-# medal and gold breakdown on top of the kills and health stats from before
-func _success_stats_text() -> String:
-	var lines: Array[String] = [
-		"%s MEDAL" % _result.medal,
-		"+%d Gold" % _result.total_gold,
-		"Mission reward: %d" % _result.base_gold,
-		"Medal bonus: +%d" % _result.medal_bonus,
+func _result_stats() -> Array:
+	return [
+		["KILLS", kill_count],
+		["ACCURACY", "%d%%" % floori(mission_rating.get_accuracy() * 100)],
+		["WPM", mission_rating.get_words_per_minute()],
+		["WALL", "%d%%" % ceili(wall_health / wall_max_health * 100.0)],
 	]
-	if _result.accuracy_bonus > 0:
-		lines.append("Perfect accuracy bonus: +%d" % _result.accuracy_bonus)
-	lines.append("Typing accuracy: %d%%" % floori(_result.accuracy * 100))
-	lines.append("Zombies killed: %d" % kill_count)
-	lines.append("Health Remaining: %.2f" % wall_health_bar.value)
-	return "\n".join(lines)
-
-func _on_mission_success_replay_requested() -> void:
-	mission_success_overlay.queue_free()
-	mission_success_overlay = null
-	get_tree().reload_current_scene()
-	Audio.clear_sounds()
-	Audio.play("play_music")
-
-func _on_mission_success_next_mission_requested() -> void:
-	var next_path := MissionCatalog.get_scene_path(mission_number + 1)
-	if next_path.is_empty():
-		return
-	mission_success_overlay.queue_free()
-	mission_success_overlay = null
-	# supplies are bought per mission, so skipping home base clears them too
-	SupplyState.clear_loadout()
-	Audio.clear_music()
-	Audio.play("play_music")
-	get_tree().change_scene_to_file(next_path)
-
-func _on_mission_success_return_home_requested() -> void:
-	mission_success_overlay.queue_free()
-	mission_success_overlay = null
-	return_to_home_base()
 
 
-func _on_pause_menu_return_home_requested() -> void:
+func _open_result() -> MissionResult:
+	result_screen = RESULT_SCENE.instantiate()
+	add_child(result_screen)
+	result_screen.replay_requested.connect(_replay)
+	result_screen.return_home_requested.connect(return_to_home_base)
+	result_screen.next_mission_requested.connect(_leave_for.bind(MissionCatalog.get_scene_path(mission_number + 1)))
+	result_screen.endless_requested.connect(_leave_for.bind(ENDLESS_PATH))
+	get_tree().paused = true
+	return result_screen
+
+
+func _replay() -> void:
 	get_tree().paused = false
-	pause_menu.queue_free()
-	pause_menu = null
-	return_to_home_base()
+	Audio.clear_sounds()
+	get_tree().reload_current_scene()
+
+
+func return_to_home_base() -> void:
+	_leave_for(HOME_BASE_PATH)
+
+
+# supplies are bought per mission, so leaving clears whatever was packed
+func _leave_for(path: String) -> void:
+	get_tree().paused = false
+	# stops the wave loop before the scene changes
+	zombie_manager.stop_mission()
+	SupplyState.clear_loadout()
+	get_tree().change_scene_to_file(path)
+
+
+func _exit_tree() -> void:
+	Input.set_custom_mouse_cursor(null)
+
+
+# --- pause ---
+
+# pause if the player switches away mid wave. skipped inside the editor's Game tab,
+# where clicking its toolbar also takes focus away
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_APPLICATION_FOCUS_OUT and is_inside_tree() and not Engine.is_embedded_in_editor():
+		_open_pause_menu()
+
 
 func _open_pause_menu() -> void:
-	if pause_menu or mission_success_overlay or mission_fail_overlay != null:
+	if pause_menu != null or result_screen != null or _turn_screen != null:
 		return
-
 	Audio.play("pause")
 	pause_menu = PAUSE_MENU_SCENE.instantiate()
 	add_child(pause_menu)
-	pause_menu.resume_requested.connect(_on_pause_menu_resume_requested)
-	pause_menu.return_home_requested.connect(_on_pause_menu_return_home_requested)
-	pause_menu.settings_requested.connect(_on_pause_menu_settings_requested)
-	pause_menu.how_to_play_requested.connect(_on_pause_how_to_play_overlay_requested)
+	pause_menu.resume_requested.connect(_close_pause_menu)
+	pause_menu.return_home_requested.connect(return_to_home_base)
+	pause_menu.settings_requested.connect(_open_settings)
+	pause_menu.how_to_play_requested.connect(_open_how_to_play)
 	get_tree().paused = true
 
-func _on_pause_menu_resume_requested() -> void:
+
+func _close_pause_menu() -> void:
 	get_tree().paused = false
 	Audio.play("resume")
 	pause_menu.queue_free()
 	pause_menu = null
 
 
-func _on_pause_menu_settings_requested() -> void:
-	# stacks on top of the still-open, still-paused PauseMenu rather than
-	# replacing it, SettingsMenu's higher layer (11 vs 10) draws it on top
+# both stack on top of the open pause menu
+func _open_settings() -> void:
 	if settings_menu != null:
 		return
 	settings_menu = SETTINGS_MENU_SCENE.instantiate()
 	add_child(settings_menu)
-	settings_menu.closed.connect(_on_settings_menu_closed)
+	settings_menu.closed.connect(_close_settings)
 
-func _on_settings_menu_closed() -> void:
+
+func _close_settings() -> void:
 	settings_menu.queue_free()
 	settings_menu = null
+	_setup_cursor()
+	mistake_system.update_combo_HUD()
 
 
-func _on_pause_how_to_play_overlay_requested() -> void:
+func _open_how_to_play() -> void:
 	if how_to_play_overlay != null:
 		return
 	how_to_play_overlay = HOW_TO_PLAY_SCENE.instantiate()
-	pause_menu.add_child(how_to_play_overlay)
-	how_to_play_overlay.closed.connect(_on_how_to_play_closed)
+	add_child(how_to_play_overlay)
+	how_to_play_overlay.closed.connect(_close_how_to_play)
 
-func _on_how_to_play_closed() -> void:
+
+func _close_how_to_play() -> void:
 	how_to_play_overlay.queue_free()
 	how_to_play_overlay = null
-
-func return_to_home_base() -> void:
-	# Supplies are repurchased every mission per GDD §2.6, not persistent
-	get_tree().paused = false
-	# stop the wave loop before the scene changes, fixes the pause menu
-	# return to hub crash found during the #37 playtest
-	if zombie_manager:
-		zombie_manager.stop_mission()
-	SupplyState.clear_loadout()
-	get_tree().change_scene_to_file("res://scenes/ui/home_base.tscn")
-
-func _update_wall_hud() -> void:
-	wall_health_label.text = "WALL HEALTH: %d / %d" % [int(wall_health), int(WALL_MAX_HEALTH)]
-	wall_health_bar.min_value = 0
-	wall_health_bar.max_value = WALL_MAX_HEALTH
-	wall_health_bar.value = wall_health
-
-func _update_lives_hud() -> void:
-	lives_label.text = "LIVES: %d" % lives_remaining
-	for i in life_icons.size():
-		# lit for lives still remaining, dimmed for lives already spent
-		life_icons[i].modulate.a = 1.0 if i < lives_remaining else 0.27

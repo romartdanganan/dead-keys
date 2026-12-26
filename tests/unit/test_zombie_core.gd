@@ -128,70 +128,36 @@ func test_reused_zombie_walks_again_and_skips_the_old_death() -> void:
 	assert_true(zombie.visible)
 
 
-# the cat art faces left, so it flips when walking in from the left of the wall
-func test_zombie_left_of_the_wall_faces_right() -> void:
-	var zombie := _spawn(WALKER_TYPE, Vector2.ZERO)
-	await wait_physics_frames(1)
-	assert_true(zombie.zombie_sprite.flip_h)
+# every sheet is drawn facing right, so only zombies right of the wall flip
+func test_zombies_face_the_wall_from_both_sides() -> void:
+	for type: EnemyTypeDef in [WALKER_TYPE, RUNNER_TYPE]:
+		var left := _spawn(type, Vector2.ZERO)
+		var right := _spawn(type, Vector2(6000, 0))
+		await wait_physics_frames(1)
+		assert_false(left.zombie_sprite.flip_h, type.enemy_id)
+		assert_true(right.zombie_sprite.flip_h, type.enemy_id)
 
 
-func test_zombie_right_of_the_wall_faces_left() -> void:
-	var zombie := _spawn(WALKER_TYPE, Vector2(6000, 0))
-	await wait_physics_frames(1)
-	assert_false(zombie.zombie_sprite.flip_h)
-
-
-func test_runner_uses_the_dog_art() -> void:
+# pooled zombies are shared by every type, a runner reused as a walker must look like one
+func test_reused_zombie_changes_its_art() -> void:
 	var zombie := _spawn(RUNNER_TYPE, Vector2.ZERO)
-	assert_eq(zombie.animation_player.current_animation, "dog_walk")
-	assert_true(zombie.zombie_sprite.texture.resource_path.ends_with("zombie_dog_sheet.png"))
-	assert_eq(zombie.zombie_sprite.hframes, 11)
-
-
-# the dog art faces right, so it only flips when walking in from the right
-func test_dog_left_of_the_wall_faces_right_without_flipping() -> void:
-	var zombie := _spawn(RUNNER_TYPE, Vector2.ZERO)
-	await wait_physics_frames(1)
-	assert_false(zombie.zombie_sprite.flip_h)
-
-
-func test_dog_right_of_the_wall_flips_to_face_left() -> void:
-	var zombie := _spawn(RUNNER_TYPE, Vector2(6000, 0))
-	await wait_physics_frames(1)
-	assert_true(zombie.zombie_sprite.flip_h)
-
-
-# pooled zombies are shared by every type, a dog reused as a walker must become a cat
-func test_reused_dog_switches_back_to_the_cat_art() -> void:
-	var zombie := _spawn(RUNNER_TYPE, Vector2.ZERO)
+	assert_eq(zombie.zombie_sprite.texture, RUNNER_TYPE.sheet)
 	zombie.setup(WALKER_TYPE, wall)
-	assert_eq(zombie.animation_player.current_animation, "walk")
-	assert_true(zombie.zombie_sprite.texture.resource_path.ends_with("zombie_cat_sheet.png"))
-	assert_eq(zombie.zombie_sprite.hframes, 16)
+	assert_eq(zombie.zombie_sprite.texture, WALKER_TYPE.sheet)
 
 
-func test_dog_plays_its_own_death_and_finishes() -> void:
-	var zombie := _spawn(RUNNER_TYPE, Vector2.ZERO)
-	watch_signals(zombie)
-	zombie.take_damage(9999.0)
-	assert_eq(zombie.animation_player.current_animation, "dog_death")
-
-	await wait_for_signal(zombie.death_finished, 2.0)
-	assert_signal_emitted(zombie, "death_finished")
-
-
-# the boss is the normal cat, just twice as big and untinted
-func test_tank_is_a_bigger_plain_cat() -> void:
-	var zombie := _spawn(TANK_TYPE, Vector2.ZERO)
-	assert_eq(zombie.animation_player.current_animation, "walk")
-	assert_eq(zombie.zombie_sprite.scale, Vector2(4, 4))
-	assert_eq(zombie.zombie_sprite.modulate, Color.WHITE)
+func test_every_enemy_has_its_own_sheet() -> void:
+	var seen: Array[Texture2D] = []
+	for id in ["walker", "runner", "medic", "brute", "commander", "tank"]:
+		var type: EnemyTypeDef = load("res://resources/enemies/%s.tres" % id)
+		assert_not_null(type.sheet, id)
+		assert_eq(type.sheet.get_width() % Zombie.FRAMES_PER_SHEET, 0, id)
+		assert_false(type.sheet in seen, id)
+		seen.append(type.sheet)
 
 
-# cat sprite is set to double size in zombie.tscn and must survive setup()
-func test_sprite_keeps_scene_scale_times_silhouette_scale() -> void:
-	var zombie := _spawn(WALKER_TYPE, Vector2.ZERO)
-	assert_eq(zombie.zombie_sprite.scale, Vector2(2, 2) * WALKER_TYPE.silhouette_scale)
+func test_tank_is_drawn_bigger_than_a_walker() -> void:
+	assert_gt(_spawn(TANK_TYPE, Vector2.ZERO).get_art_size().x, _spawn(WALKER_TYPE, Vector2.ZERO).get_art_size().x)
 
 
 func test_medic_heals_a_damaged_zombie_nearby() -> void:
