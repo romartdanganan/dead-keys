@@ -11,8 +11,9 @@
 <style>
 html, body { margin: 0; height: 100%; background: #000; overflow: hidden; overscroll-behavior: none; }
 canvas { display: block; width: 100%; height: 100%; touch-action: none; outline: none; -webkit-user-select: none; user-select: none; }
-#loading { position: fixed; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 22px; padding: 24px; box-sizing: border-box; background: linear-gradient(#1b1720c0, #1b1720c0), #1b1720 url(index.cover.webp) center / cover; color: #fff4dc; font: 600 17px/1.5 ui-monospace, Menlo, Consolas, monospace; text-align: center; transition: opacity .35s; }
-#loading.done { opacity: 0; pointer-events: none; }
+#loading { position: fixed; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 22px; padding: 24px; box-sizing: border-box; background: linear-gradient(#1b1720c0, #1b1720c0), #1b1720 url(index.cover.webp) center / cover; color: #fff4dc; font: 600 17px/1.5 ui-monospace, Menlo, Consolas, monospace; text-align: center; transition: opacity .35s, visibility .35s; }
+#loading.done { opacity: 0; visibility: hidden; }
+#back { position: absolute; top: 12px; left: 20px; padding: 10px 0; color: inherit; text-underline-offset: .25em; }
 #keys { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; }
 #keys b { width: 46px; height: 46px; line-height: 46px; font-size: 24px; border-radius: 7px; background: #43363f; color: #8d7f86; box-shadow: 0 6px 0 #2a2128; transition: all .12s; }
 #keys i { width: 14px; }
@@ -24,6 +25,7 @@ canvas { display: block; width: 100%; height: 100%; touch-action: none; outline:
 <body>
 <canvas id="canvas" tabindex="0">Your browser cannot show this game.</canvas>
 <div id="loading" role="status">
+	<a id="back" href="https://www.romartdanganan.com/#projects">← Romart’s projects</a>
 	<div id="keys" aria-hidden="true"><b>D</b><b>E</b><b>A</b><b>D</b><i></i><b>K</b><b>E</b><b>Y</b><b>S</b></div>
 	<div id="message">Loading, about 12 MB the first time</div>
 </div>
